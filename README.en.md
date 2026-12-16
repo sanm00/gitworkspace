@@ -1,6 +1,11 @@
 # gws · Git Workspace
 
-[简体中文](README.md) · **English** · [Documentation](docs/README.md) · [Contributing](CONTRIBUTING.md) · [Changelog](CHANGELOG.md) · [MIT](LICENSE)
+[![CI](https://github.com/sanm00/gitworkspace/actions/workflows/ci.yml/badge.svg?branch=main)](https://github.com/sanm00/gitworkspace/actions/workflows/ci.yml)
+[![Go 1.25+](https://img.shields.io/badge/Go-1.25%2B-00ADD8?logo=go&logoColor=white)](go.mod)
+[![macOS and Linux](https://img.shields.io/badge/platform-macOS%20%7C%20Linux-555)](#install-from-source)
+[![MIT License](https://img.shields.io/badge/license-MIT-green)](LICENSE)
+
+[简体中文](README.md) · **English** · [Documentation](docs/README.md) · [Contributing](CONTRIBUTING.md) · [Changelog](CHANGELOG.md)
 
 Develop tasks in separate Git worktrees, then deliver the selected work to one local branch. Start multiple tasks at the same commit while you keep working in your original checkout. Use `--stage` to review the combined diff and decide when to commit.
 

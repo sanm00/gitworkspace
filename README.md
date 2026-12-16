@@ -1,6 +1,11 @@
 # gws · Git Workspace
 
-**简体中文** · [English](README.en.md) · [文档索引](docs/README.md) · [贡献指南](CONTRIBUTING.md) · [更新日志](CHANGELOG.md) · [MIT](LICENSE)
+[![CI](https://github.com/sanm00/gitworkspace/actions/workflows/ci.yml/badge.svg?branch=main)](https://github.com/sanm00/gitworkspace/actions/workflows/ci.yml)
+[![Go 1.25+](https://img.shields.io/badge/Go-1.25%2B-00ADD8?logo=go&logoColor=white)](go.mod)
+[![支持 macOS 和 Linux](https://img.shields.io/badge/platform-macOS%20%7C%20Linux-555)](#安装)
+[![MIT 许可证](https://img.shields.io/badge/license-MIT-green)](LICENSE)
+
+**简体中文** · [English](README.en.md) · [文档索引](docs/README.md) · [贡献指南](CONTRIBUTING.md) · [更新日志](CHANGELOG.md)
 
 用 Git worktree 并行开发多个任务，再把选定的修改一次交付到一个本地分支。你可以让两个任务从同一提交出发，继续在原目录工作，最后用 `--stage` 在目标目录审核整批差异，自己决定何时提交。
 
