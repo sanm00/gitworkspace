@@ -1,0 +1,38 @@
+# Changelog
+
+## Unreleased
+
+This rewrite is under development. Earlier releases use a different workflow and
+state format. Check `gws capabilities --json` before connecting an automation.
+
+### Added
+
+- Workspaces pinned to a commit, with separate working directories and indexes.
+- Ordered delivery from multiple workspaces through an isolated integration
+  worktree. Conflicts can be resolved there before publishing the batch.
+- Linear replay, fast-forward-only delivery and a staging mode that creates no
+  commits. Staged batches support verification against a later user commit.
+- Target checks for occupied branches, local files, and hidden index changes.
+- Per-command help, actionable error hints, and a JSON v3 development interface.
+
+- `apply --abort JOB --keep-integration` preserves unpublished manual work
+  and private refs while releasing the active job.
+- Read-only diagnostics for incomplete records and interrupted publications.
+
+### Fixed
+
+- Reject ambiguous branch spellings and recheck delivery dependencies before
+  each publication, including resumed jobs.
+- Detect unsigned candidates when Git requires verified merges. Distinguish
+  rejected writes from uncertain results and confirmed publications.
+- Protect locked worktrees and recover interrupted cleanup. GC can reclaim
+  verified, unchanged worktrees left by failed integrations.
+- Reject missing commit messages before staging files or creating commits.
+
+### Compatibility
+
+- The new CLI uses state format v2. It does not migrate v1 workspaces.
+  Finish or preserve outstanding work using the matching client before switching.
+  Use an independent clone for evaluation.
+- Automation must handle pending jobs and review requests. A successful preview
+  or staged result does not confirm delivery.

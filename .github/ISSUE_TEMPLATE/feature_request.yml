@@ -1,0 +1,22 @@
+name: Feature request
+description: Suggest a workflow or interface improvement.
+body:
+  - type: textarea
+    id: scenario
+    attributes:
+      label: What are you trying to do?
+      description: Describe the branches, tasks and local changes involved. 欢迎使用中文。
+    validations:
+      required: true
+  - type: textarea
+    id: outcome
+    attributes:
+      label: What should happen?
+      description: Show an example command or describe the desired state of the files, index and history.
+    validations:
+      required: true
+  - type: textarea
+    id: alternatives
+    attributes:
+      label: Current workaround and trade-offs
+      description: Mention any compatibility, automation or data preservation concerns.

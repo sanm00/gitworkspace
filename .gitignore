@@ -1,0 +1,18 @@
+# Local build and test output
+/bin/
+/dist/
+/gws
+*.test
+/coverage.out
+/coverage.html
+__pycache__/
+*.py[cod]
+
+# Local configuration and editor files
+.env
+.env.*
+!.env.example
+.DS_Store
+.idea/
+.vscode/
+*.swp

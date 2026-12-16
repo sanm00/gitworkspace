@@ -1,0 +1,112 @@
+# gws · Git Workspace
+
+[简体中文](README.md) · **English** · [Documentation](docs/README.md) · [Contributing](CONTRIBUTING.md) · [Changelog](CHANGELOG.md) · [MIT](LICENSE)
+
+Develop tasks in separate Git worktrees, then deliver the selected work to one local branch. Start multiple tasks at the same commit while you keep working in your original checkout. Use `--stage` to review the combined diff and decide when to commit.
+
+**Development build for macOS and Linux.** This rewrite does not migrate earlier workspace records. Try it in a separate clone or the disposable repository below. Avoid mixing old and new clients in one repository.
+
+## Install from source
+
+Use Go 1.25+ and Git. We recommend Git 2.38+ and a configured Git identity. Build at the root of the checkout containing this README. If Make is unavailable, replace `make build` below with `go build -trimpath -o bin/gws ./cmd/gws`. The rewrite is unreleased, so `@latest` may select the previous implementation.
+
+```sh
+make build
+export PATH="$PWD/bin:$PATH"
+gws --version
+gws --help
+```
+
+This sets the path for the current shell. To install the checkout into your Go binary directory, run `make install` or `go install ./cmd/gws`. Check which binary you are running with `command -v gws`. If needed, add the directory printed by `go env GOBIN` to your path. When GOBIN is unset, use `$(go env GOPATH)/bin`.
+
+## Try two workspaces
+
+This example creates a temporary repository, prints its path and leaves it available for inspection. The subshell returns you to your original directory.
+
+```sh
+(
+  set -eu
+  demo=$(mktemp -d)
+  cd "$demo"
+  pwd
+  git init -q -b main
+  git commit --allow-empty -qm "Start demo"
+  base=$(git rev-parse HEAD)
+
+  for task in api docs; do
+    gws new "$task" --base "$base" --no-enter
+    (
+      cd "$(gws path "$task")"
+      echo "$task" > "$task.txt"
+      gws commit -a -m "Add $task"
+    )
+  done
+
+  gws apply api docs --into main --stage --dry-run
+  gws apply api docs --into main --stage
+  git diff --cached --stat
+  test "$(git rev-parse HEAD)" = "$base"
+)
+```
+
+Expect both files in the index and an unchanged `main` HEAD. In the printed directory, review `git diff --cached`. To finish, commit the batch yourself and run `gws apply --continue JOB` with the job ID from `gws ls`.
+
+## Everyday workflow
+
+Suppose you are partway through work on branch `a` and need a separate fix on local branch `b`. Both branches have commits. The new workspaces start from committed files and have independent indexes.
+
+```sh
+gws new fix-b --base b --no-enter
+gws new feature-a --no-enter
+gws ls
+gws path fix-b
+gws path feature-a
+```
+
+Use `gws use fix-b` to enter an interactive shell. Edit and test your changes there. Check `gws diff --stat` and `git status --short`. Stage the intended files, then run `gws commit -m "Fix login"` and `exit`. Repeat for the other workspace. The `-a` option stages all changes, including new files. Use `-m=--text` for a message starting with `--`.
+
+```sh
+gws apply fix-b --dry-run
+gws apply fix-b
+gws apply feature-a
+```
+
+An unoccupied branch can advance without switching your original checkout. If a target checkout has local tracked edits, the job waits. Save your changes at your own pace, then run `gws apply --continue JOB`. Use `gws finish feature-a` for single-workspace delivery followed by cleanup.
+
+### Choose a delivery strategy
+
+| Command | Effect |
+|---|---|
+| `gws apply api docs --into main` | Reuse commits where possible and replay divergent commits in order. Replay changes commit IDs. No extra merge commit. |
+| `gws apply api --into main --ff-only` | Advance along an existing commit chain or stop. |
+| `gws apply api docs --into main --stage` | Stage the combined changes in a checked-out target. The operation creates no commits. |
+
+Start from clean, committed workspaces. Match the exact case of the target branch. Branches with ambiguous case variants are rejected. When using a commit ID or a managed branch as a base, specify a local branch with `--into`. Review dependencies before deciding the order of the sources.
+
+### Review, recovery and cleanup
+
+- Use `gws show ID`, `gws status ID` and `gws log ID` to inspect a workspace. Names must be unique when used in place of IDs.
+- After staging, inspect the target checkout with `git diff --cached`. Use `gws apply --verify JOB` to check the batch. A single reachable commit with the exact expected tree and original target as its only parent allows confirmation with `--continue JOB`.
+- Resolve conflicts in the reported integration worktree, stage the resolved files and continue the job. Before publication, `gws apply --abort JOB` stops a job when it can safely preserve your work. After staging, abort only closes tracking.
+- To close an unpublished job and preserve a manual resolution, run `gws apply --abort JOB --keep-integration`. The worktree and its private refs remain available. Find the path with `gws doctor`. GC skips it and a new job will not import the changes automatically.
+- A rejected update with a verified unchanged target leaves a pending job. For interrupted publication, use `gws doctor` and then `gws apply --continue JOB` to verify the result. This step only records a completed write or returns an unchanged job to pending. A second explicit request is required to retry. Unknown results block delivery to affected branches.
+- Doctor lists unreadable records alongside valid ones. Preserve the metadata and consult your backups. GC rechecks worktree ownership and contents before removing failed integrations.
+- Use `gws rm ID` for each workspace after confirmed batch delivery. `--force` can discard local files and unpublished work. Check `gws doctor` and `gws gc --dry-run` before cleanup. For uncertain publication results, preserve the checkout and verify the branch before retrying.
+
+### Automation
+
+Use `gws capabilities --json` to check available features and `gws help apply` for syntax. Read the exit status and `data.state` or `error.code`. Only `applied` and `already_applied` confirm delivery. Show `error.message` and `error.details.hint` to users. The JSON v3 interface is under development.
+
+A preview can return `review_required` for commits made outside gws. Review the target, commits and order before supplying the full `plan_digest` to `--accept-plan`. A revised job may require fresh approval. Never approve a digest automatically.
+
+### Boundaries
+
+State lives under the common Git directory in `gws/` and under `refs/gws/`. Worktrees share refs, configuration and hooks. Even previews can run hooks. Locks coordinate gws processes only. External writes or interruption may require manual recovery.
+
+Use ordinary, full repositories. Sparse checkouts, submodules, filters and line-ending conversions can block verification. Snapshot creation, automatic synchronization and remote publishing are outside the current release scope.
+
+## Development and community
+
+Use `go run ./cmd/gws --help` for local edits and `make check` to run the checks, including the Python CLI tests. See the [test index](docs/testing.md), [Contributing](CONTRIBUTING.md), [Code of Conduct](CODE_OF_CONDUCT.md), [Security](SECURITY.md), [Release guide](docs/releasing.md) and the [design and acceptance criteria in Chinese](docs/design.zh.md).
+
+Distributed under the [MIT license](LICENSE).

@@ -1,0 +1,37 @@
+name: Bug report
+description: Report unexpected behavior or a regression.
+body:
+  - type: markdown
+    attributes:
+      value: |
+        English and Chinese are welcome. 欢迎使用中文。
+        Report security issues privately via SECURITY.md. Remove secrets, local paths
+        and private repository data from all output, including JSON.
+  - type: textarea
+    id: environment
+    attributes:
+      label: Environment
+      description: Include gws --version, git --version, OS, architecture and install method. For dev builds, include the source revision if known.
+    validations:
+      required: true
+  - type: textarea
+    id: reproduce
+    attributes:
+      label: Steps to reproduce
+      description: Use a disposable repository if possible. Include starting branches, local edits, worktrees and the exact commands.
+      render: shell
+    validations:
+      required: true
+  - type: textarea
+    id: expected
+    attributes:
+      label: What did you expect?
+    validations:
+      required: true
+  - type: textarea
+    id: actual
+    attributes:
+      label: What happened?
+      description: Include sanitized error text, job state or error.code and any unexpected changes to files, the index or HEAD. Avoid repeating a write just to capture output.
+    validations:
+      required: true

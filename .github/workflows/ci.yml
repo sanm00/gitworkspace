@@ -1,0 +1,95 @@
+name: CI
+
+on:
+  push:
+    branches: [main]
+    tags: ['v[0-9]*']
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  test:
+    name: Test / ${{ matrix.os }} / Go ${{ matrix.go }}
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 20
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - os: ubuntu-latest
+            go: '1.25.x'
+          - os: ubuntu-latest
+            go: stable
+          - os: macos-latest
+            go: stable
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-go@b7ad1dad31e06c5925ef5d2fc7ad053ef454303e # v7.0.0
+        with:
+          go-version: ${{ matrix.go }}
+          cache: false
+      - name: Check toolchain and module files
+        run: |
+          git --version
+          python3 --version
+          go mod tidy -diff
+      - run: make check
+
+  package:
+    name: Check release archives
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-go@b7ad1dad31e06c5925ef5d2fc7ad053ef454303e # v7.0.0
+        with:
+          go-version: stable
+          cache: false
+      - run: make dist VERSION=v0.0.0-rc.1
+      - name: Verify archives and run the Linux binary
+        working-directory: dist/v0.0.0-rc.1
+        run: |
+          sha256sum --check SHA256SUMS
+          for target in darwin_amd64 darwin_arm64 linux_amd64 linux_arm64; do
+            tar -tzf "gws_v0.0.0-rc.1_${target}.tar.gz" gws LICENSE README.md README.en.md CHANGELOG.md
+          done
+          tar -xzf gws_v0.0.0-rc.1_linux_amd64.tar.gz gws
+          test "$(./gws --version)" = "gws v0.0.0-rc.1"
+
+  draft:
+    name: Create draft release
+    if: github.event_name == 'push' && github.event.created && startsWith(github.ref, 'refs/tags/v')
+    needs: [test, package]
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    permissions:
+      contents: write
+    env:
+      VERSION: ${{ github.ref_name }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-go@b7ad1dad31e06c5925ef5d2fc7ad053ef454303e # v7.0.0
+        with:
+          go-version: stable
+          cache: false
+      - name: Validate tag and build archives
+        run: |
+          python3 scripts/dist.py
+          (cd "dist/$VERSION" && sha256sum --check SHA256SUMS)
+      - name: Upload for maintainer review
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          flags=(--draft --verify-tag --generate-notes)
+          if [[ "$VERSION" == *-* ]]; then flags+=(--prerelease); fi
+          gh release create "$VERSION" "${flags[@]}" --title "gws $VERSION" \
+            "dist/$VERSION"/*.tar.gz "dist/$VERSION/SHA256SUMS"
