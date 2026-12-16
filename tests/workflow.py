@@ -789,8 +789,10 @@ class Workflow(unittest.TestCase):
         for name in ("one", "two"):
             self.change(self.new(name), name)
         d = self.cli("apply", "one", "two", "--stage")
+        # A same-second commit with the original message could recreate the
+        # first source commit, making it an ancestor eligible for cleanup.
         for name in ("one", "two"):
-            self.git("commit", "-qm", name, "--", name)
+            self.git("commit", "-qm", f"split {name}", "--", name)
         complete = self.snapshot()
         job = d["job_id"]
         self.assertEqual(self.cli("apply", "--verify", job)["verification"], "diverged")
