@@ -2,7 +2,9 @@
 
 ## Unreleased
 
-This rewrite is under development. Earlier releases use a different workflow and
+## v1.0.0 — 2026-12-17
+
+Earlier clients use a different workflow and
 state format. Check `gws capabilities --json` before connecting an automation.
 
 ### Added
@@ -14,7 +16,6 @@ state format. Check `gws capabilities --json` before connecting an automation.
   commits. Staged batches support verification against a later user commit.
 - Target checks for occupied branches, local files, and hidden index changes.
 - Per-command help, actionable error hints, and a JSON v3 development interface.
-
 - `apply --abort JOB --keep-integration` preserves unpublished manual work
   and private refs while releasing the active job.
 - Read-only diagnostics for incomplete records and interrupted publications.

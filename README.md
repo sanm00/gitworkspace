@@ -9,11 +9,11 @@
 
 用 Git worktree 并行开发多个任务，再把选定的修改一次交付到一个本地分支。你可以让两个任务从同一提交出发，继续在原目录工作，最后用 `--stage` 在目标目录审核整批差异，自己决定何时提交。
 
-**开发版** · 支持 macOS 和 Linux。新旧版本的工作空间记录不兼容。首次试用建议使用独立克隆或下面的临时仓库。不要让两个版本同时管理同一个仓库。
+[**v1.0.0 下载**](https://github.com/sanm00/gitworkspace/releases/tag/v1.0.0) · 支持 macOS 和 Linux。新旧版本的工作空间记录不兼容。首次试用建议使用独立克隆或下面的临时仓库。不要让两个版本同时管理同一个仓库。
 
 ## 安装
 
-需要 Go 1.25+ 和 Git。建议使用 Git 2.38+，并配置好本地提交身份。请在包含这份 README 的源码根目录构建。未安装 Make 时，可将下方的 `make build` 换成 `go build -trimpath -o bin/gws ./cmd/gws`。当前重写版尚未发布，使用 `@latest` 可能安装旧版。
+需要 Go 1.25+ 和 Git。建议使用 Git 2.38+，并配置好本地提交身份。请在包含这份 README 的源码根目录构建。未安装 Make 时，可将下方的 `make build` 换成 `go build -trimpath -o bin/gws ./cmd/gws`。也可用 `go install github.com/sanm00/gitworkspace/cmd/gws@v1.0.0` 安装指定版本。
 
 ```sh
 make build
