@@ -31,7 +31,7 @@ This example creates a temporary repository, prints its path and leaves it avail
 ```sh
 (
   set -eu
-  demo=$(mktemp -d)
+  demo=$(mktemp -d "${TMPDIR:-/tmp}/gws.XXXXXXXX")
   cd "$demo"
   pwd
   git init -q -b main

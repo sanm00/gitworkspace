@@ -459,7 +459,7 @@ class Workflow(unittest.TestCase):
         def example(filename):
             markdown = (ROOT / filename).read_text(encoding="utf-8")
             blocks = re.findall(r"^```sh\n(.*?)^```$", markdown, re.M | re.S)
-            demos = [block for block in blocks if "demo=$(mktemp -d)" in block]
+            demos = [block for block in blocks if "demo=$(mktemp -d " in block]
             self.assertEqual(len(demos), 1, filename)
             return demos[0]
 

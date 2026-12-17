@@ -31,7 +31,7 @@ gws --help
 ```sh
 (
   set -eu
-  demo=$(mktemp -d)
+  demo=$(mktemp -d "${TMPDIR:-/tmp}/gws.XXXXXXXX")
   cd "$demo"
   pwd
   git init -q -b main
