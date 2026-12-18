@@ -9,11 +9,11 @@
 
 Develop tasks in separate Git worktrees, then deliver the selected work to one local branch. Start multiple tasks at the same commit while you keep working in your original checkout. Use `--stage` to review the combined diff and decide when to commit.
 
-[**Download v1.0.0 for macOS and Linux**](https://github.com/sanm00/gitworkspace/releases/tag/v1.0.0). This rewrite does not migrate earlier workspace records. Try it in a separate clone or the disposable repository below. Avoid mixing old and new clients in one repository.
+[**Download v1.1.0 for macOS and Linux**](https://github.com/sanm00/gitworkspace/releases/tag/v1.1.0). This rewrite does not migrate earlier workspace records. Try it in a separate clone or the disposable repository below. Avoid mixing old and new clients in one repository.
 
 ## Install from source
 
-Use Go 1.25+ and Git. We recommend Git 2.38+ and a configured Git identity. Build at the root of the checkout containing this README. If Make is unavailable, replace `make build` below with `go build -trimpath -o bin/gws ./cmd/gws`. You can also install this version with `go install github.com/sanm00/gitworkspace/cmd/gws@v1.0.0`.
+Use Go 1.25+ and Git. We recommend Git 2.38+ and a configured Git identity. Build at the root of the checkout containing this README. If Make is unavailable, replace `make build` below with `go build -trimpath -o bin/gws ./cmd/gws`. You can also install this version with `go install github.com/sanm00/gitworkspace/cmd/gws@v1.1.0`.
 
 ```sh
 make build
@@ -26,7 +26,7 @@ This sets the path for the current shell. To install the checkout into your Go b
 
 ## Daily shortcuts
 
-Build the current checkout to use these additions. The v1.0.0 download predates them.
+The commands below require gws v1.1.0 or later.
 Run `eval "$(gws init zsh)"` after `compinit` in Zsh or `eval "$(gws init bash)"` in Bash. Replace `init` with `completion` to load only tab completion.
 
 ```sh

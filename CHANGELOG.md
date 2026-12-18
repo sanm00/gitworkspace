@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+## v1.1.0 — 2026-12-18
+
 - Added `open`, `st`, short flags, workspace-based recovery commands and optional Bash/Zsh integration.
 - Added local `sync` with isolated replay, conflict recovery and a saved pre-sync reference.
 - The compact workspace list shows original names and active jobs. Use `ls -v` for IDs and historical jobs.
