@@ -5,6 +5,7 @@ import os
 from pathlib import Path
 import pty
 import re
+import shutil
 import subprocess
 import tempfile
 import time
@@ -62,6 +63,346 @@ class Workflow(unittest.TestCase):
         self.assertIn("\nNext   ", p.stderr)
         self.assertNotRegex(p.stderr, r"fatal:|exit status|git rev-parse|<nil>|\{\s*\"")
         return p.stderr
+
+    def test_finish_remembers_other_target(self):
+        w = self.new("fix")
+        self.change(w, "fix")
+        self.cli("apply", "fix", "-t", "b")
+        before = self.snapshot()
+        error = self.cli("finish", "fix", error="target_required")
+        self.assertEqual(error["reason"], "different_delivery_target")
+        self.assertEqual(before, self.snapshot())
+        self.assertTrue(w.exists())
+        self.cli("finish", "fix", "-t", "b")
+        self.assertFalse(w.exists())
+
+    def test_finish_inside_and_ignored_files(self):
+        w = self.new("feature")
+        self.change(w, "feature")
+        sub = w / "nested"
+        sub.mkdir()
+        self.assertEqual(self.cli("finish", cwd=sub)["cleanup"], "deferred")
+        self.cli("rm", "feature", "--force", cwd=sub, error="workspace_busy")
+        self.assertTrue(sub.exists())
+        (w/"local.cfg").write_text("preserve")
+        self.assertIn("local.cfg", self.cmd(CLI, "st", "feature").stdout)
+        self.cli("finish", "feature", error="finish_cleanup_failed")
+        self.assertEqual((w/"local.cfg").read_text(), "preserve")
+
+    def test_shell_navigation(self):
+        self.env["PATH"] = str(CLI.parent) + os.pathsep + self.env["PATH"]
+        for shell in ("bash", "zsh"):
+            if not shutil.which(shell):
+                continue
+            with self.subTest(shell=shell):
+                master, slave = pty.openpty()
+                script = """
+                    eval "$(gws init "$1")" || exit 10
+                    start_dir=$PWD
+                    gws new "task $1" || exit 11
+                    test "$PWD" != "$start_dir" || exit 12
+                    task_dir=$PWD
+                    gws new "hotfix $1" -b b || exit 16
+                    echo fix > "fix-$1.txt"
+                    gws commit -am fix || exit 17
+                    gws finish || exit 18
+                    test "$PWD" = "$task_dir" || exit 19
+                    echo change > "$1.txt"
+                    gws commit -am work || exit 13
+                    gws finish || exit 14
+                    test "$PWD" = "$start_dir" || exit 15
+                """
+                try:
+                    result = subprocess.run([shell, "-c", script, "test", shell], cwd=self.a,
+                                            env=self.env, stdin=slave, stdout=slave,
+                                            stderr=subprocess.PIPE, timeout=60)
+                    self.assertEqual(result.returncode, 0, result.stderr)
+                finally:
+                    os.close(slave)
+                    os.close(master)
+                self.assertTrue((self.a / (shell + ".txt")).exists())
+                self.assertEqual(self.git("show", "b:fix-" + shell + ".txt"), "fix")
+                self.assertEqual(self.cli("ls"), [])
+
+    def test_daily_shortcuts(self):
+        name = "修复 登录"
+        w = Path(self.cli("new", name, "-b", "a", "-n")["worktree_path"])
+        self.assertEqual(self.cli("use", name)["worktree_path"], str(w))
+        self.cli("use", "missing", error="workspace_not_found")
+        self.assertIn("* " + name, self.cmd(CLI, "ls", cwd=w).stdout)
+        self.assertIn(name, self.cmd(CLI).stdout)
+        self.assertIn(name, self.cmd(CLI, "_complete", "use", "use", "2").stdout)
+        self.assertIn("b", self.cmd(CLI, "_complete", "new", "-b", "3").stdout.splitlines())
+        self.assertIn(w.name, self.cmd(CLI, "ls", "-v").stdout)
+        self.env["GWS_EDITOR"] = "echo"
+        self.assertIn(str(w), self.cmd(CLI, "open", name).stderr)
+        (w/"extra.txt").write_text("hello")
+        self.assertIn("extra.txt", self.cmd(CLI, "diff", "--stat", cwd=w).stdout)
+        self.cli("commit", "-am", "new file", cwd=w)
+        self.assertEqual(self.cli("apply", name, "-s", "-n")["state"], "dry_run")
+        self.cli("apply", name, "-s")
+        self.assertEqual(self.cli("verify", name)["verification"], "pending_commit")
+        self.git("commit", "-qm", "batch")
+        self.assertEqual(self.cli("continue")["state"], "applied")
+        self.cli("rm", name)
+
+    def test_shortcuts_are_scoped_to_checkout(self):
+        self.change(self.new("login"), "base", b"login")
+        (self.a/"base").write_text("target")
+        self.git("commit", "-qam", "advance")
+        self.change(self.new("payment"), "payment")
+        (self.a/"base").write_text("dirty")
+        payment = self.cli("apply", "payment", error="target_dirty")
+        (self.a/"base").write_text("target")
+        before = self.snapshot()
+        sync = self.cli("sync", "login", error="merge_conflict")
+        sync_path = Path(sync["integration_path"])
+        other = self.root/"unmanaged"
+        self.git("worktree", "add", "-q", str(other), "b")
+        for action in ("continue", "abort", "verify"):
+            err = self.cli(action, cwd=sync_path, error="sync_busy")
+            self.assertIn("gws sync", err["hint"])
+            self.cli(action, cwd=other, error="workspace_required")
+        self.assertEqual(before, self.snapshot())
+        self.cli("sync", "login", "--abort")
+        conflict = self.cli("apply", "login", error="merge_conflict")
+        integration = Path(conflict["integration_path"])
+        self.cli("continue", cwd=integration, error="merge_conflict")
+        self.assertEqual(before, self.snapshot())
+        self.cli("apply", "--abort", conflict["job_id"])
+        self.assertEqual(self.cli("continue")["job_id"], payment["job_id"])
+
+    def test_resume_ambiguity(self):
+        for name in ("one", "two"):
+            self.change(self.new(name), name)
+        self.dirty()
+        for name in ("one", "two"):
+            self.cli("apply", name, error="target_dirty")
+        self.cli("abort", error="job_ambiguous")
+        self.cli("continue", error="job_ambiguous")
+        self.assertEqual(self.cli("abort", "one")["state"], "aborted")
+        self.assertEqual(self.cli("abort")["state"], "aborted")
+
+    def test_interactive_finish(self):
+        w = self.new("external")
+        (w/"base").write_text("topic")
+        self.git("commit", "-qam", "manual subject", cwd=w)
+        self.assertIn("manual subject", self.human_error("finish", "external"))
+        self.cli("finish", "external", error="source_review_required")
+        for answer, code in [(b"n\n", 1), (b"y\n", 0)]:
+            master, slave = pty.openpty()
+            try:
+                os.write(master, answer)
+                result = subprocess.run([CLI, "finish", "external"], cwd=self.a,
+                                        env=self.env, stdin=slave, stdout=slave,
+                                        stderr=subprocess.PIPE, timeout=60)
+                self.assertEqual(result.returncode, code, result.stderr)
+            finally:
+                os.close(slave)
+                os.close(master)
+            self.assertEqual(w.exists(), bool(code))
+            self.assertEqual((self.a/"base").read_text(), "topic" if not code else "original\n")
+
+    def test_sync_replay_and_recovery(self):
+        w = self.new("feat")
+        original = self.change(w, "work")
+        self.assertEqual(self.cli("sync", cwd=w)["state"], "up_to_date")
+        (self.a/"base").write_text("target")
+        self.git("commit", "-qam", "advance")
+        before = self.snapshot()
+        result = self.cli("sync", "feat")
+        self.assertEqual(result["state"], "synced")
+        self.assertEqual(self.git("rev-parse", result["recovery_ref"]), original)
+        self.assertEqual(self.cli("show", "feat")["initial_commit"], self.base)
+        self.assertEqual(self.git("rev-parse", "HEAD^", cwd=w), self.git("rev-parse", "HEAD"))
+        self.assertEqual(before, self.snapshot())
+        self.assertEqual((w/"base").read_text(), "target")
+        self.assertNotIn("advance", self.cli("log", "feat"))
+        self.cli("finish", "feat")
+        self.assertTrue((self.a/"work").exists())
+
+    def test_sync_conflict_isolation(self):
+        w = self.new("feat")
+        original = self.change(w, "base", b"topic")
+        (self.a/"base").write_text("target")
+        self.git("commit", "-qam", "advance")
+        before = self.snapshot()
+        self.cli("sync", "feat", error="merge_conflict")
+        self.cli("rm", "feat", "--force", error="sync_busy")
+        self.cli("apply", "feat", error="sync_busy")
+        self.cli("sync", "feat", "--abort")
+        self.assertEqual(self.git("rev-parse", "HEAD", cwd=w), original)
+        error = self.cli("sync", "feat", error="merge_conflict")
+        work = Path(error["integration_path"])
+        (work/"base").write_text("resolved")
+        self.git("add", "base", cwd=work)
+        self.cli("sync", "feat", "--abort", error="sync_busy")
+        self.assertEqual(self.cli("sync", "--continue", cwd=w)["state"], "synced")
+        self.assertEqual((w/"base").read_text(), "resolved")
+        self.assertEqual(before, self.snapshot())
+        self.cli("apply", "feat", error="source_review_required")
+
+    def test_gc_preserves_active_and_kept_sync(self):
+        w = self.new("kept")
+        self.change(w, "base", b"work")
+        (self.a/"base").write_text("upstream")
+        self.git("commit", "-qam", "advance")
+        result = self.cli("sync", cwd=w, error="merge_conflict")
+        path = Path(result["integration_path"])
+        self.assertEqual(self.cli("doctor")["jobs"][0]["state"], "conflict")
+        self.assertFalse(self.cli("gc")["jobs"])
+        self.cli("sync", "--abort", "--keep-integration", cwd=w)
+        job = self.cli("doctor")["jobs"][0]
+        self.assertTrue(job["integration_kept"])
+        self.assertEqual(job["state"], "aborted")
+        self.assertFalse(self.cli("gc")["jobs"])
+        self.assertTrue(path.exists())
+
+    def test_gc_sync_residue(self):
+        w = self.new("locked")
+        hook = self.a/".git/hooks/post-checkout"
+        hook.write_text("""#!/bin/sh
+case "$PWD" in
+    */integrations/sync-*/gen-1/worktree) git worktree lock "$PWD" ;;
+esac
+""")
+        hook.chmod(0o755)
+        for legacy in (True, False):
+            (self.a/"base").write_text(str(legacy))
+            self.git("commit", "-qam", "advance")
+            result = self.cli("sync", cwd=w)
+            self.assertEqual(result["state"], "synced")
+            self.assertIn("warning", result)
+            path = Path(result["integration_path"])
+            state = path.parents[1]/"state.json"
+            record = json.loads(state.read_text())
+            self.assertEqual(record["State"], "synced")
+            if legacy:
+                record.update(State="publishing", After="")
+                state.write_text(json.dumps(record))
+            else:
+                self.change(w, "more")
+            self.assertIn(str(path), self.cmd(CLI, "doctor").stdout)
+            self.assertEqual(self.cli("doctor")["jobs"][0]["state"], "synced")
+            self.assertIn("error", self.cli("gc")["jobs"][0])
+            self.git("worktree", "unlock", str(path))
+            self.assertEqual(self.cli("gc", "--dry-run")["jobs"][0]["integration_path"], str(path))
+            (path/"manual").write_text("keep")
+            self.assertIn("error", self.cli("gc")["jobs"][0])
+            self.assertEqual((path/"manual").read_text(), "keep")
+            (path/"manual").unlink()
+            self.assertNotIn("error", self.cli("gc")["jobs"][0])
+            self.assertFalse(path.exists())
+            self.assertFalse(self.cli("doctor")["jobs"])
+            self.git("rev-parse", "--verify", result["recovery_ref"])
+
+    def test_sync_retry_after_commit_hook(self):
+        w = self.new("retry")
+        self.change(w, "topic")
+        (self.a/"base").write_text("advanced")
+        self.git("commit", "-qam", "advance")
+        hook = self.a/".git/hooks/pre-commit"
+        hook.write_text("#!/bin/sh\nexit 1\n")
+        hook.chmod(0o755)
+        first = self.cli("sync", "retry", error="hook_rejected")
+        self.assertEqual(first["sync_state"], "prepared")
+        self.cli("sync", "retry", "--abort")
+        self.assertFalse(Path(first["integration_path"]).exists())
+        second = self.cli("sync", "retry", error="hook_rejected")
+        hook.unlink()
+        extra = Path(second["integration_path"])/"manual"
+        extra.write_text("preserve")
+        self.cli("sync", "retry", "--continue", error="integration_busy")
+        self.cli("sync", "retry", "--abort", error="sync_busy")
+        self.assertEqual(extra.read_text(), "preserve")
+        extra.unlink()
+        self.assertEqual(self.cli("sync", "retry", "--continue")["state"], "synced")
+        self.assertEqual(self.git("rev-parse", "HEAD^", cwd=w), self.git("rev-parse", "HEAD"))
+        self.assertEqual((w/"topic").read_text(), "change\n")
+
+    def test_sync_rejected_ref_update(self):
+        w = self.new("retry")
+        original = self.change(w, "work")
+        (self.a/"base").write_text("advanced")
+        self.git("commit", "-qam", "advance")
+        before = self.snapshot()
+        hook = self.a/".git/hooks/reference-transaction"
+        hook.write_text("""#!/bin/sh
+if [ "$1" = prepared ]; then
+    while read old new ref; do
+        case "$ref" in refs/heads/gws/*) exit 1;; esac
+    done
+fi
+exit 0
+""")
+        hook.chmod(0o755)
+        msg = self.human_error("sync", "retry")
+        self.assertIn("gws sync " + w.name + " --continue", msg)
+        self.assertEqual(self.git("rev-parse", "HEAD", cwd=w), original)
+        self.assertEqual((w/"base").read_text(), "advanced")
+        self.cli("sync", "retry", "--abort", error="sync_busy")
+        hook.unlink()
+        (w/"local-only").write_text("preserve")
+        self.cli("sync", "retry", "--continue")
+        self.assertEqual((w/"local-only").read_text(), "preserve")
+        (w/"local-only").unlink()
+        self.assertEqual(self.git("status", "--porcelain", cwd=w), "")
+        self.assertEqual(self.git("rev-parse", "HEAD^", cwd=w), self.git("rev-parse", "HEAD"))
+        self.assertEqual(before, self.snapshot())
+
+    def test_sync_ignore_change(self):
+        w = self.new("clean")
+        (w/"local.cfg").write_text("secret")
+        (self.a/".gitignore").write_text("*.tmp\n")
+        self.git("commit", "-qam", "change ignores")
+        error = self.cli("sync", cwd=w, error="workspace_dirty")
+        self.assertEqual(error["sync_state"], "ready")
+        self.assertEqual(error["path"], "local.cfg")
+        self.assertEqual(self.git("rev-parse", "HEAD", cwd=w), self.base)
+        self.assertEqual(self.git("status", "--porcelain", cwd=w), "")
+        self.assertEqual((w/"local.cfg").read_text(), "secret")
+        self.cli("sync", "--abort", cwd=w)
+        self.cli("sync", cwd=w, error="workspace_dirty")
+        (w/"local.cfg").rename(self.root/"saved.cfg")
+        (w/":still ignored.tmp").write_text("keep")
+        # This file is untracked under the old rules.
+        self.cli("sync", "--continue", cwd=w, error="workspace_dirty")
+        (w/":still ignored.tmp").unlink()
+        self.assertEqual(self.cli("sync", "--continue", cwd=w)["state"], "synced")
+        self.assertEqual((self.root/"saved.cfg").read_text(), "secret")
+        (self.a/".gitignore").write_text("*.tmp\n*.bak\n")
+        self.git("commit", "-qam", "extend ignores")
+        (w/":still ignored.tmp").write_text("keep")
+        self.assertEqual(self.cli("sync", cwd=w)["state"], "synced")
+        self.assertEqual((w/":still ignored.tmp").read_text(), "keep")
+
+    def test_sync_preserves_current_directory(self):
+        (self.a/"sub").mkdir()
+        self.git("mv", "base", "sub/file")
+        self.git("commit", "-qm", "move into directory")
+        w = self.new("nested")
+        self.git("mv", "sub/file", "base")
+        self.git("commit", "-qm", "move out of directory")
+        error = self.cli("sync", cwd=w/"sub", error="sync_busy")
+        self.assertEqual(error["reason"], "sync_cwd")
+        self.assertEqual(error["sync_state"], "ready")
+        self.assertIn("workspace root", error["hint"])
+        self.assertEqual((w/"sub/file").read_text(), "original\n")
+        self.assertEqual(self.git("status", "--porcelain", cwd=w), "")
+        self.assertEqual(self.cli("sync", "--continue", cwd=w)["state"], "synced")
+        self.assertFalse((w/"sub").exists())
+        self.assertFalse(list((self.a/".git/gws/integrations").glob("sync-*/gen-1/worktree")))
+
+    def test_sync_ignored_collision(self):
+        w = self.new("clean")
+        (self.a/"local.cfg").write_text("target")
+        self.git("add", "-f", "local.cfg")
+        self.git("commit", "-qm", "track")
+        (w/"local.cfg").write_text("secret")
+        self.cli("sync", "clean", error="target_path_collision")
+        self.assertEqual((w/"local.cfg").read_text(), "secret")
+        self.cli("sync", "clean", "--abort")
+        self.assertEqual(self.git("rev-parse", "HEAD", cwd=w), self.base)
 
     def test_exact_branch_identity(self):
         self.change(self.new("task"), "base", b"changed\n")
@@ -780,10 +1121,14 @@ class Workflow(unittest.TestCase):
         path = Path(job["integration_path"])
         (path/"base").write_text("both\n")
         self.git("add", "base", cwd=path)
-        self.cli("apply", "--continue", job["job_id"], cwd=path)
+        result = self.cli("apply", "--continue", job["job_id"], cwd=path)
+        self.assertIn("gws gc", result["warning"])
+        self.assertTrue(path.is_dir())
         self.assertEqual((self.a/"base").read_text(), "both\n")
         self.assertEqual(self.git("rev-list", "--count", self.base+"..a"), "2")
         self.assertEqual(self.git("for-each-ref", "refs/gws/integrations"), "")
+        self.cli("gc")
+        self.assertFalse(path.exists())
 
     def test_split_stage_does_not_authorize_cleanup(self):
         for name in ("one", "two"):

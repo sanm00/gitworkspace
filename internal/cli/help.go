@@ -35,22 +35,35 @@ var groups = []struct {
 			name: "new", summary: "Create an isolated workspace",
 			usage: []string{"new [NAME] [options]"},
 			flags: []flagSpec{
-				{"--base", "REF", "Start from a branch, tag or commit"},
+				{"--base", "REF", "-b  Start from a branch, tag or commit"},
 				{"--type", "TYPE", "dev (default), fix, review or test"},
 				{"--detach", "", "Create a read-only workspace"},
 				{"--fetch", "", "Fetch origin for a read-only workspace"},
-				{"--no-enter", "", "Stay in the current shell"},
+				{"--no-enter", "", "-n  Stay in the current shell"},
+				{"--print-path", "", "Print only the path, without entering"},
 			},
 			note:     "Start from the current branch unless --base is set.\nLocal edits stay in the original checkout.\nReview and test workspaces are read-only.",
 			examples: []string{"new feature", "new fix-login --base release --no-enter"},
 		},
-		{name: "ls", summary: "List workspaces and delivery jobs", usage: []string{"ls"}, examples: []string{"ls --json"}},
-		{name: "use", summary: "Open a shell in a workspace", usage: []string{"use [ID]"}, note: "Run exit to return to your original shell.", examples: []string{"use feature"}},
+		{name: "open", summary: "Open a workspace in your editor", usage: []string{"open [ID]"}, note: "Set GWS_EDITOR to an executable. Defaults to code.", examples: []string{"open login"}},
+		{name: "ls", summary: "List workspaces and active jobs", usage: []string{"ls [-v]"}, flags: []flagSpec{{"--verbose", "", "-v  Include IDs, history and target checks"}}, examples: []string{"ls", "ls -v"}},
+		{name: "use", summary: "Open a shell in a workspace", usage: []string{"use [ID]"}, flags: []flagSpec{{"--print-path", "", "Print only the path, without entering"}}, note: "Run exit to return to your original shell.", examples: []string{"use feature"}},
 		{name: "path", summary: "Print the workspace directory", usage: []string{"path [ID]"}, examples: []string{"path feature"}},
 		{name: "show", summary: "Show the base, branch and default target", usage: []string{"show [ID]"}, examples: []string{"show feature"}},
-		{name: "status", summary: "Check local changes, target and job status", usage: []string{"status [ID]"}, examples: []string{"status feature"}},
+		{name: "status", summary: "Check changes, target and jobs (alias st)", usage: []string{"status [ID]"}, examples: []string{"status feature"}},
 	}},
 	{"Development", []commandSpec{
+		{
+			name: "sync", summary: "Replay work on the latest local target",
+			usage: []string{"sync [ID]", "sync [ID] --continue", "sync [ID] --abort [--keep-integration]"},
+			flags: []flagSpec{
+				{"--continue", "", "Resume a sync after resolving files"},
+				{"--abort", "", "Stop a pending sync"},
+				{"--keep-integration", "", "Keep the sync worktree on abort"},
+			},
+			note:     "Resolve conflicts in the listed checkout.\nReturn here to continue or abort.",
+			examples: []string{"sync login", "sync login --continue"},
+		},
 		{
 			name: "diff", summary: "Compare files with the workspace base",
 			usage: []string{"diff [ID] [--stat] [--staged | --uncommitted]"},
@@ -77,7 +90,7 @@ var groups = []struct {
 				{"-m", "MESSAGE", "Set the commit message (required)"},
 				{"-a", "", "Stage all changes, including new files"},
 			},
-			note:     "Use -m=--text for a message starting with --.",
+			note:     "Use -am MESSAGE for -a -m MESSAGE.\nUse -m=--text for a message starting with --.",
 			examples: []string{`commit -m "Fix login"`},
 		},
 	}},
@@ -91,9 +104,9 @@ var groups = []struct {
 				"apply --abort JOB [--keep-integration]",
 			},
 			flags: []flagSpec{
-				{"--into", "BRANCH", "Choose one local target branch"},
-				{"--dry-run", "", "Preview without writing the target"},
-				{"--stage", "", "Stage files without creating a commit"},
+				{"--into", "BRANCH", "-t  Choose one local target branch"},
+				{"--dry-run", "", "-n  Preview without writing the target"},
+				{"--stage", "", "-s  Stage files without a commit"},
 				{"--ff-only", "", "Require a fast-forward, no replay"},
 				{"--accept-plan", "HASH", "Approve a reviewed plan"},
 				{"--continue", "JOB", "Resume or confirm a staged delivery"},
@@ -106,11 +119,20 @@ var groups = []struct {
 		},
 		{
 			name: "finish", summary: "Apply one workspace and clean it up",
-			usage:    []string{"finish [ID] [--into BRANCH]"},
-			flags:    []flagSpec{{"--into", "BRANCH", "Choose a local target branch"}},
-			note:     "Cleanup runs only after delivery is confirmed.",
+			usage:    []string{"finish [ID] [--into BRANCH] [--accept-plan HASH]"},
+			flags:    []flagSpec{{"--into", "BRANCH", "-t  Choose a local target branch"}, {"--accept-plan", "HASH", "Approve a reviewed plan"}},
+			note:     "Cleanup runs after confirmed delivery.\nLeave the workspace first to allow removal.",
 			examples: []string{"finish feature"},
 		},
+	}},
+	{"Resume a delivery", []commandSpec{
+		{name: "continue", summary: "Resume one job or confirm a batch", usage: []string{"continue [ID] [--accept-plan HASH]"}, flags: []flagSpec{{"--accept-plan", "HASH", "Approve a revised plan"}}, examples: []string{"continue", "continue login"}},
+		{name: "verify", summary: "Check a staged delivery", usage: []string{"verify [ID]"}, examples: []string{"verify login"}},
+		{name: "abort", summary: "Stop a job and preserve staged files", usage: []string{"abort [ID] [--keep-integration]"}, flags: []flagSpec{{"--keep-integration", "", "Keep the integration worktree"}}, examples: []string{"abort login"}},
+	}},
+	{"Shell", []commandSpec{
+		{name: "init", summary: "Print shell navigation and completion", usage: []string{"init bash|zsh"}, note: "Load after shell completion setup.\nUse cd - to return without finishing.", examples: []string{"init zsh"}},
+		{name: "completion", summary: "Print completion functions only", usage: []string{"completion bash|zsh"}, examples: []string{"completion bash"}},
 	}},
 	{"Cleanup and diagnostics", []commandSpec{
 		{
@@ -167,7 +189,9 @@ Examples
 	for _, usage := range cmd.usage {
 		fmt.Fprintf(&b, "  gws %s\n", usage)
 	}
-	if strings.Contains(cmd.usage[0], "[ID") {
+	if name == "continue" || name == "verify" || name == "abort" {
+		b.WriteString("\nID selects a workspace. The whole job is affected.\nOmit it for a unique job here or in the checkout.\n")
+	} else if strings.Contains(cmd.usage[0], "[ID") {
 		b.WriteString("\nOmit the ID or unique name to use the current workspace.\n")
 	} else if name == "rm" {
 		b.WriteString("\nUse a workspace ID or unique name.\n")

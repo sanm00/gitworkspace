@@ -85,6 +85,16 @@ func (r *Repo) discard(j *Job) error {
 	if e != nil || sig != j.Snapshot || sig == "" {
 		return problem("workspace_unverified", "preserved changed integration %s", c)
 	}
+	if r.inside(string(c)) {
+		// A confirmed result is already reachable. The caller's checkout
+		// can be collected later without holding the job's private refs.
+		if j.State == "applied" {
+			if err := r.releasePins(j); err != nil {
+				return err
+			}
+		}
+		return problem("integration_busy", "leave %s before cleanup, then run gws gc", c)
+	}
 	// A forced removal is allowed only for our verified temporary index and files.
 	return checkout(r.common).do("worktree", "remove", "--force", string(c))
 }
@@ -154,7 +164,13 @@ func (r *Repo) integrate(j *Job) error {
 	}
 	for j.Step < len(j.Plan.Commits) {
 		change := j.Plan.Commits[j.Step]
-		if j.State == "conflict" {
+		if j.State == "prepared" {
+			// A failed commit left the replay staged. Only retry the exact
+			// index and files verified before the hook was invoked.
+			if sig, err := c.fingerprint(); err != nil || sig != j.Snapshot {
+				return problem("integration_busy", "prepared sync files changed in %s", c)
+			}
+		} else if j.State == "conflict" {
 			remaining, e := c.git("ls-files", "-u", "-z")
 			if e != nil {
 				return e
@@ -234,6 +250,12 @@ func (r *Repo) integrate(j *Job) error {
 			j.Snapshot, e = c.fingerprint()
 			if e != nil {
 				return e
+			}
+			if j.isSync() && j.State != "prepared" {
+				j.State = "prepared"
+				if e = r.saveJob(j); e != nil {
+					return e
+				}
 			}
 			if e = c.do("commit", "--allow-empty", "--allow-empty-message", "--cleanup=verbatim", "-C", change.ID); e != nil {
 				failure := Failure(e)

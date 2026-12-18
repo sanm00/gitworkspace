@@ -22,6 +22,8 @@ python3 tests/workflow.py Workflow.test_pending_cannot_bypass_uncertain_delivery
 | T10 | 预演、策略拒绝和钩子失败 | `reviewed_preview_does_not_authorize_write`、`rejected_publication_can_retry_or_abort`、`gc_rejected_hook` |
 | T12 | 状态损坏、创建和清理中断、发布前后恢复 | `doctor_reads_damaged_records_without_repairing`、`interrupted_workspace_lifecycle`、`interrupted_before_write`、`publication_recovery` |
 | T13、T17 | 二进制、特殊路径、可执行位、链接和空白 | `stage_special_paths_and_whitespace` |
+| T14 | 同步重放、恢复引用、冲突继续与中止、忽略路径保护 | `sync_replay_and_recovery`、`sync_conflict_isolation`、`sync_ignored_collision`、`sync_rejected_ref_update` |
+| T14 | 同步写入前检查、钩子拒绝后的重试、残留目录清理 | `sync_ignore_change`、`sync_preserves_current_directory`、`sync_retry_after_commit_hook`、`gc_sync_residue`、`gc_preserves_active_and_kept_sync` |
 | T15、T24 | 手动快进、未知提交、共享提交去重 | `unknown_history_and_shared_commits`、`empty_and_duplicate_changes` |
 | T16 | 符号引用、悬空引用、大小写别名 | `protection`、`busy_source_and_dangling_target`、`exact_branch_identity` |
 | T18、T22 | 检出身份变化、发布钩子与结果核验 | `switch_before_publication_needs_new_plan`、`post_merge_switch_freezes_both_branches`、`post_merge_failure_and_reused_branch_name` |
@@ -34,6 +36,8 @@ python3 tests/workflow.py Workflow.test_pending_cannot_bypass_uncertain_delivery
 | T36 | 嵌套空间的基线与交付范围 | `nested_workspace_and_target` |
 | T37、T38 | 固定基线和目标前进后的零提交暂存 | `frozen_stage_overlap_verify`、`dirty_batch_replan_and_confirm` |
 
+日常操作回归包括 `daily_shortcuts`、`shell_navigation`、`finish_remembers_other_target`、`finish_inside_and_ignored_files`、`interactive_finish`、`resume_ambiguity`、`shortcuts_are_scoped_to_checkout`。
+
 额外回归包括 `manual_integration_can_be_preserved`、`locked_worktree_remains_usable` 和 `commit_missing_message_is_read_only`。帮助、错误提示和 README 示例也会在 `make check` 中运行。
 
 ## 验证边界
@@ -41,4 +45,4 @@ python3 tests/workflow.py Workflow.test_pending_cannot_bypass_uncertain_delivery
 - T12 的部分中断通过写入中间状态模拟。仍需覆盖真实断电、磁盘写满以及每个持久化步骤之间的进程退出。
 - T11、T18、T34、T35 已覆盖部分并发顺序。外部 Git 进程与文件系统写入无法由 gws 锁统一控制。
 - T07、T13、T25、T26 还需在不同文件系统上验证更多大小写、权限和路径替换组合。
-- T14 的快照与同步、T21 的自定义检查属于后续扩展。
+- T14 的快照、T21 的自定义检查属于后续扩展。

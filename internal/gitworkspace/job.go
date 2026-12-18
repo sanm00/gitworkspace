@@ -1,6 +1,9 @@
 package gitworkspace
 
-import "slices"
+import (
+	"slices"
+	"strings"
+)
 
 type Job struct {
 	Version                           int
@@ -17,9 +20,11 @@ type Job struct {
 	ObservedRef                       string
 }
 
+func (j *Job) isSync() bool { return strings.HasPrefix(j.ID, "sync-") }
+
 func (j *Job) active() bool {
 	switch j.State {
-	case "applied", "aborted", "closed_unverified", "no_net_changes", "failed", "already_applied":
+	case "synced", "applied", "aborted", "closed_unverified", "no_net_changes", "failed", "already_applied":
 		return false
 	}
 	return true
@@ -90,6 +95,10 @@ func (j *Job) validRecord(name string) bool {
 		return false
 	}
 	switch j.State {
+	case "synced":
+		return j.isSync() && j.Step == len(j.Plan.Commits) && j.After == j.Tip && oidPattern.MatchString(j.Tip)
+	case "prepared":
+		return j.isSync() && j.Step < len(j.Plan.Commits) && j.Plan.Commits[j.Step].Action == "replay" && j.Snapshot != ""
 	case "applied":
 		return oidPattern.MatchString(j.After)
 	case "planned", "awaiting_review", "integrating", "conflict", "ready", "pending", "publishing",

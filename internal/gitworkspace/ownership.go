@@ -83,6 +83,24 @@ func blob(path string, info fs.FileInfo, sha256Repo bool) (entry, error) {
 
 // Read actual bytes rather than trusting index stat data or skip-worktree bits.
 func (c checkout) inspect(expected, next, dirty string, protectAll bool) error {
+	if err := c.inspectFiles(expected, next, dirty, protectAll); err != nil {
+		return err
+	}
+	if !protectAll && dirty == "workspace_dirty" {
+		s, e := c.git("ls-files", "--others", "--exclude-standard", "-z")
+		if e != nil {
+			return e
+		}
+		if s != "" {
+			return problem(dirty, "untracked files in %s", c)
+		}
+	}
+	return nil
+}
+
+// Publication recovery can verify the applied tree even when a new ignore
+// rule makes a preserved local file visible to Git.
+func (c checkout) inspectFiles(expected, next, dirty string, protectAll bool) error {
 	index, e := c.files("")
 	if e != nil {
 		return e
@@ -176,15 +194,6 @@ func (c checkout) inspect(expected, next, dirty string, protectAll bool) error {
 	}
 	if len(index) != 0 {
 		return problem(dirty, "missing tracked files")
-	}
-	if !protectAll && dirty == "workspace_dirty" {
-		s, e := c.git("ls-files", "--others", "--exclude-standard", "-z")
-		if e != nil {
-			return e
-		}
-		if s != "" {
-			return problem(dirty, "untracked files in %s", c)
-		}
 	}
 	return nil
 }

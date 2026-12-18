@@ -90,6 +90,16 @@ func (r *Repo) inputs(req Request) (Plan, Target, error) {
 				p.Target = *w.Default
 			}
 		}
+		if req.Finish && req.Into == "" {
+			for _, j := range r.Jobs {
+				if j.Plan.Target == p.Target || !j.includes(w.ID) || !(j.active() || j.State == "applied" || j.State == "closed_unverified") {
+					continue
+				}
+				e := problem("target_required", "job %s targets %q, but the default is %q", j.ID, j.Plan.Target, p.Target)
+				e.Details = Fields{"reason": "different_delivery_target", "job_id": j.ID, "target_branch": j.Plan.Target, "workspace_ids": []string{w.ID}}
+				return p, t, e
+			}
+		}
 		head, e := r.head(w, true)
 		if e != nil {
 			return p, t, e

@@ -29,7 +29,9 @@ func describeError(o options, err error) *gw.Error {
 		msg = "another delivery already includes some of these commits"
 	case "merge_conflict":
 		msg = "the changes conflict in the integration workspace"
-		if d["job_id"] == nil {
+		if o.command == "sync" {
+			msg = "the changes conflict in the sync checkout"
+		} else if d["job_id"] == nil {
 			msg = "the preview found conflicts"
 		}
 	case "source_review_required":
@@ -37,7 +39,9 @@ func describeError(o options, err error) *gw.Error {
 	case "plan_changed":
 		msg = "the delivery plan changed. The previous approval no longer applies"
 	case "target_required":
-		msg = "the selected workspaces have no common default target"
+		if d["reason"] == nil {
+			msg = "the selected workspaces have no common default target"
+		}
 	case "non_fast_forward":
 		msg = "the selected commits cannot be fast-forwarded in this order"
 	case "workspace_required":
@@ -77,7 +81,30 @@ func sentence(s string) string {
 func nextStep(o options, e *gw.Error) string {
 	d := e.Details
 	job, _ := d["job_id"].(string)
+	if state, ok := d["sync_state"].(string); ok {
+		id := d["workspace_ids"].([]string)[0]
+		resume := "gws sync " + id + " --continue"
+		switch d["reason"] {
+		case "sync_cwd":
+			return "Return to the workspace root and run " + resume
+		case "ignore_change":
+			return "Move the file outside the workspace, then run " + resume + " or gws sync " + id + " --abort"
+		}
+		if state == "prepared" {
+			return "Check the commit hook and preserve any edits in the sync checkout. Retry with " + resume + " or gws sync " + id + " --abort --keep-integration"
+		}
+		if state == "publishing" {
+			return "Keep the index and files intact. Check Git locks and hooks, then verify the update with " + resume
+		}
+		if state == "conflict" {
+			return "Resolve and stage conflicts in the sync checkout. Return to the original checkout and run " + resume + " or gws sync " + id + " --abort"
+		}
+		return "Check the workspace and preserve local files. After addressing the error, run " + resume + " or gws sync " + id + " --abort"
+	}
 	switch d["reason"] {
+	case "sync_checkout":
+		id := d["workspace_ids"].([]string)[0]
+		return "Return to the original checkout and use gws sync " + id + " --continue or gws sync " + id + " --abort."
 	case "not_git_repository":
 		return "Open an existing Git checkout. For a new project, run git init first."
 	case "git_missing":
@@ -96,6 +123,10 @@ func nextStep(o options, e *gw.Error) string {
 		return "Inspect this workspace and the post-checkout hook with git status and gws doctor before creating another workspace."
 	case "worktree_locked":
 		return "Check git worktree list --verbose and the lock reason. Only unlock the worktree if it is safe to remove."
+	case "different_delivery_target":
+		return "Check the existing delivery. Use gws rm ID for cleanup alone, or choose a target explicitly with gws finish ID --into BRANCH."
+	case "current_workspace":
+		return "Return to the original checkout (exit the workspace shell), then retry gws rm ID."
 	case "shell_failed":
 		return "Check SHELL or open the workspace directory directly."
 	case "unborn_branch":
@@ -137,7 +168,7 @@ func nextStep(o options, e *gw.Error) string {
 		if o.command == "commit" {
 			return "Run gws ls, then enter the workspace with gws use ID."
 		}
-		return "Run gws ls and use the workspace ID from the first column."
+		return "Run gws ls -v and use the workspace ID from the first column."
 	case "workspace_read_only":
 		return "Create a writable workspace with gws new NAME --type dev."
 	case "workspace_dirty":
@@ -172,9 +203,6 @@ func nextStep(o options, e *gw.Error) string {
 	case "delivery_overlap":
 		return "Inspect the listed jobs with gws doctor before applying another batch."
 	case "source_review_required", "plan_changed":
-		if o.command == "finish" {
-			return "Review the plan with gws apply ID --dry-run before using finish."
-		}
 		if job != "" {
 			return "Review the new plan before confirming it with gws apply --continue " + job + " --accept-plan HASH."
 		}
@@ -194,6 +222,12 @@ func nextStep(o options, e *gw.Error) string {
 		return "Resolve the conflicts in the integration directory and stage the resolved files."
 	case "integration_busy":
 		return "Inspect git status in the integration directory. Preserve any manual edits."
+	case "sync_busy":
+		return "Check gws status ID, then use gws sync ID --continue or gws sync ID --abort."
+	case "job_ambiguous":
+		return "Select a workspace or use gws apply --" + o.command + " JOB with the full job ID."
+	case "editor_failed":
+		return "Set GWS_EDITOR to an editor executable or use gws path ID."
 	case "job_not_found":
 		return "Run gws doctor to find the job ID, then retry with that ID."
 	case "empty_commit":
@@ -215,7 +249,7 @@ func nextStep(o options, e *gw.Error) string {
 	case "state_lock_timeout":
 		return "Wait for other gws commands to finish. Check gws doctor before retrying."
 	case "finish_cleanup_failed":
-		return "Do not apply again. Check gws status ID and save any local files before cleanup."
+		return "Delivery is complete. Check gws status ID, save local files, then run gws rm ID."
 	}
 	switch d["operation"] {
 	case "fetch":
@@ -238,7 +272,7 @@ func renderError(out io.Writer, e *gw.Error) {
 	fmt.Fprintln(out, "Error ", e.Message)
 	for _, field := range []struct{ label, key string }{
 		{"Path", "path"}, {"Worktree", "worktree_path"}, {"Target", "target_branch"}, {"Job", "job_id"}, {"Integration", "integration_path"},
-		{"Expected", "expected_ref"}, {"Observed", "observed_head_ref"},
+		{"Recovery", "recovery_ref"}, {"Expected", "expected_ref"}, {"Observed", "observed_head_ref"},
 	} {
 		if v := d[field.key]; v != nil {
 			fmt.Fprintf(out, "  %-12s%v\n", field.label, v)
@@ -252,7 +286,11 @@ func renderError(out io.Writer, e *gw.Error) {
 	}
 	if jobs, ok := d["blocking_jobs"].([]gw.Fields); ok {
 		for _, job := range jobs {
-			fmt.Fprintf(out, "  Blocked by  %v (%v)\n", job["job_id"], job["state"])
+			if job["workspace_ids"] != nil {
+				fmt.Fprintf(out, "  Candidate   %v  %v → %v (%v)\n", job["job_id"], job["workspace_ids"], job["target_branch"], job["state"])
+			} else {
+				fmt.Fprintf(out, "  Blocked by  %v (%v)\n", job["job_id"], job["state"])
+			}
 		}
 	}
 	fmt.Fprintf(out, "\nNext   %s\n", strings.ReplaceAll(d["hint"].(string), "\n", "\n       "))

@@ -30,6 +30,7 @@ type Repo struct {
 	lock         *os.File
 	Spaces       []*Workspace
 	Jobs         []*Job
+	syncIDs      []string
 	RecordIssues map[string]string
 }
 
@@ -180,6 +181,7 @@ func syncDirectory(dir string) error {
 func (r *Repo) reload() error {
 	r.Spaces = nil
 	r.Jobs = nil
+	r.syncIDs = nil
 	entries, e := os.ReadDir(r.path("workspaces"))
 	if e != nil {
 		return e
@@ -207,6 +209,12 @@ func (r *Repo) reload() error {
 		return e
 	}
 	for _, item := range entries {
+		if strings.HasPrefix(item.Name(), "sync-") {
+			// Sync checkouts are inspected on demand by doctor and gc.
+			// They must never participate in delivery selection.
+			r.syncIDs = append(r.syncIDs, item.Name())
+			continue
+		}
 		if !strings.HasPrefix(item.Name(), "job-") {
 			continue
 		}
@@ -233,6 +241,9 @@ func (r *Repo) saveJob(j *Job) error {
 	}
 	if err := save(r.path("integrations", j.ID, "state.json"), j); err != nil {
 		return err
+	}
+	if j.isSync() {
+		return nil
 	}
 	for i, known := range r.Jobs {
 		if known.ID == j.ID {
@@ -272,7 +283,11 @@ func (r *Repo) createJob(j *Job) error {
 	if err = os.Rename(tmp, r.path("integrations", j.ID)); err != nil {
 		return err
 	}
-	r.Jobs = append(r.Jobs, j)
+	if j.isSync() {
+		r.syncIDs = append(r.syncIDs, j.ID)
+	} else {
+		r.Jobs = append(r.Jobs, j)
+	}
 	return syncDirectory(root)
 }
 
@@ -280,5 +295,5 @@ func (r *Repo) validWorkspace(w *Workspace, file string) bool {
 	return w.Version == diskVersion && validID.MatchString(w.ID) && w.ID+".json" == file &&
 		w.Path == r.path("worktrees", w.ID) && oidPattern.MatchString(w.Start) &&
 		(w.Detached && w.Branch == "" || !w.Detached && w.Branch == "gws/"+w.ID) &&
-		(w.State == "ready" || w.State == "creating" || w.State == "removing")
+		(w.State == "ready" || w.State == "creating" || w.State == "removing" || (w.State == "syncing" && validID.MatchString(w.SyncID) && strings.HasPrefix(w.SyncID, "sync-")))
 }

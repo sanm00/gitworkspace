@@ -18,6 +18,10 @@ func (r *Repo) finish(p Plan, d Fields) (Fields, error) {
 		head, err := r.head(w, true)
 		if err != nil || head != p.Sources[0].Head {
 			e = problem("source_changed", "check %s", w.ID)
+		} else if r.inside(w.Path) {
+			d["cleanup"] = "deferred"
+			d["cleanup_id"] = w.ID
+			return d, nil
 		} else {
 			e = r.Remove(w, false, p.Target)
 		}
@@ -30,7 +34,23 @@ func (r *Repo) finish(p Plan, d Fields) (Fields, error) {
 	d["cleanup"] = "removed"
 	return d, nil
 }
+
+// A child process cannot move the caller out of a directory it deletes.
+func (r *Repo) inside(path string) bool {
+	cwd, err := canonical(string(r.cwd))
+	if err != nil {
+		return true
+	}
+	rel, err := filepath.Rel(path, cwd)
+	return err != nil || filepath.IsLocal(rel)
+}
+
 func (r *Repo) Remove(w *Workspace, force bool, into string) error {
+	if r.inside(w.Path) {
+		e := problem("workspace_busy", "leave this workspace before removing it")
+		e.Details = Fields{"reason": "current_workspace", "worktree_path": w.Path}
+		return e
+	}
 	if e := r.cwd.history(); e != nil {
 		return e
 	}

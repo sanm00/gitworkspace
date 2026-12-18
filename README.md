@@ -5,7 +5,7 @@
 [![支持 macOS 和 Linux](https://img.shields.io/badge/platform-macOS%20%7C%20Linux-555)](#安装)
 [![MIT 许可证](https://img.shields.io/badge/license-MIT-green)](LICENSE)
 
-**简体中文** · [English](README.en.md) · [文档索引](docs/README.md) · [贡献指南](CONTRIBUTING.md) · [更新日志](CHANGELOG.md)
+**简体中文** · [English](README.en.md) · [日常开发使用手册](docs/usage.zh.md) · [文档索引](docs/README.md) · [贡献指南](CONTRIBUTING.md) · [更新日志](CHANGELOG.md)
 
 用 Git worktree 并行开发多个任务，再把选定的修改一次交付到一个本地分支。你可以让两个任务从同一提交出发，继续在原目录工作，最后用 `--stage` 在目标目录审核整批差异，自己决定何时提交。
 
@@ -23,6 +23,45 @@ gws --help
 ```
 
 上面的命令只为当前终端设置路径。要安装到 Go 的可执行文件目录，可用 `make install` 或 `go install ./cmd/gws`。用 `command -v gws` 确认当前使用的版本。若找不到命令，检查 `go env GOBIN` 和 `go env GOPATH`，默认目录为 `$(go env GOPATH)/bin`。
+
+## 每天用的几个命令
+
+下面的新命令需要从当前源码构建。已发布的 v1.0.0 不包含这些改动。
+
+在 Zsh 里执行一次 `eval "$(gws init zsh)"`，Bash 使用 `eval "$(gws init bash)"`。它只影响当前终端。想长期使用时，将对应命令放到 Shell 配置里，Zsh 放在 `compinit` 之后。只想补全命令、工作空间、分支和任务 ID 时，将 `init` 换成 `completion`。
+
+```sh
+gws new login            # 新建并进入工作空间
+gws                      # 查看任务，* 标记当前位置
+gws status               # 本地状态、交付记录、影响清理的忽略文件
+# 编辑并测试代码
+gws diff --stat          # 同时列出未跟踪文件
+git add -p
+git commit -m "修复登录"
+gws finish               # 审核提交，交付并返回进入空间前的目录
+```
+
+- `gws new login` 每次都新建空间。继续已有任务用 `gws use login`。
+- 加载 `init` 后，交互式 `new` 和 `use` 在当前终端切换目录。用 `cd -` 返回上一个目录。在刚进入的空间执行不带参数的 `finish`，清理成功后返回原目录。保留空间时会回到空间内。
+- 没有加载 `init` 时，默认打开子 Shell。用 `exit` 回到原目录再执行 `gws finish login`。在空间内直接执行 `finish` 会交付并保留当前目录，离开后用 `gws rm login` 清理。即使加 `--force` 也不能移除所在空间。
+- 普通 Git 或 IDE 的提交会显示标题和提交 ID，交互式 `apply` 与 `finish` 默认拒绝，输入 `y` 才同意。非交互模式需人工核对后传入 `--accept-plan HASH`。已经交付到其他分支时，`finish` 要求明确指定目标。只清理请用 `rm`。
+- `gws ls -v` 显示完整 ID、历史任务并检查目标。`gws open login` 使用 `code` 打开目录，可将 `GWS_EDITOR` 设置为其他可执行文件路径。
+- 不指定空间名时，`gws verify`、`gws continue`、`gws abort` 只匹配当前开发空间或交付集成目录对应的任务。只有主检出会在整个仓库内查找唯一匹配项。也可写 `gws continue login`。操作会作用于整批空间，存在多个候选时需用 `gws apply --continue JOB` 等完整命令。
+
+| 常用写法 | 完整写法 |
+|---|---|
+| `gws new fix -b release -n` | `gws new fix --base release --no-enter` |
+| `gws commit -am "修复"` | `gws commit -a -m "修复"`，包括未跟踪的新文件 |
+| `gws apply api docs -t main -s -n` | `gws apply api docs --into main --stage --dry-run` |
+| `gws finish fix -t release` | `gws finish fix --into release` |
+
+### 同步最新本地目标
+
+在干净、无活动交付的开发空间内执行 `gws sync`，也可在原检出执行 `gws sync login`。它要求默认目标存在且仍包含原基线。同步会在独立目录重放未交付的提交，只更新开发空间。同步不从远程拉取。成功后 `log` 和 `diff` 使用新的任务起点，`show` 仍显示初始基线。
+
+冲突时，进入提示中的目录解决冲突并执行 `git add`，回到原检出运行 `gws sync login --continue`。写入开始前可以 `gws sync login --abort`。如需保留人工修改，加 `--keep-integration`。开始写入后用 `--continue` 核对并完成。同步前的提交由 `refs/gws/recovery/` 下的引用保留，当前版本不会自动清理这些引用或主动保留的同步目录。
+
+如果同步可能删除当前目录，或让已忽略的文件变成未跟踪文件，gws 会在写入前暂停。回到空间根目录或移走提示的文件后，用 `gws sync --continue` 重试。提交钩子拒绝重放时，修复钩子并确认临时目录内容未变后也可重试。同步成功后遗留的临时目录可用 `gws doctor` 检查，确认后用 `gws gc` 清理。
 
 ## 快速体验
 
@@ -81,7 +120,7 @@ gws path fix-b
 gws path feature-a
 ```
 
-在各自路径开发并测试。可用 `gws use fix-b` 打开子 Shell，完成后 `exit`。在对应空间审核文件并提交。
+在各自路径开发并测试。未加载 Shell 集成时，可用 `gws use fix-b` 打开子 Shell，完成后 `exit`。在对应空间审核文件并提交。
 
 ```sh
 gws diff --stat
@@ -125,7 +164,7 @@ BASE=$(git rev-parse --verify 'refs/heads/a^{commit}') &&
 
 - `staged` 后，在目标检出执行 `git diff --cached`，审核后自行提交。用 `gws apply --verify <job-id>` 只读核对，`gws apply --continue <job-id>` 确认交付。自动确认要求存在以原目标为唯一父提交、树与候选完全相同的可达提交。
 - 同一目标的重叠批次返回 `delivery_overlap`，先核对原任务。拆分提交或混入其他修改时，`--abort` 只关闭暂存跟踪，保留用户修改和未确认记录。
-- `merge_conflict` 后，在返回的 `integration_path` 解决冲突并暂存，执行 `gws apply --continue <job-id>`。需要放弃时使用 `gws apply --abort <job-id>`。检测到人工修改会拒绝删除。若目标已前进、需要保留解决结果并重新规划，可执行 `gws apply --abort <job-id> --keep-integration`。它会关闭未发布任务并保留集成目录和保护引用，`gws doctor` 会列出路径，`gc` 会跳过它。新任务不会自动导入这些修改。
+- `merge_conflict` 后，在返回的 `integration_path` 解决冲突并暂存，执行 `gws apply --continue <job-id>`。如果仍在集成目录里完成交付，gws 会保留当前目录。离开后执行 `gws gc` 清理。需要放弃时使用 `gws apply --abort <job-id>`。检测到人工修改会拒绝删除。若目标已前进、需要保留解决结果并重新规划，可执行 `gws apply --abort <job-id> --keep-integration`。它会关闭未发布任务并保留集成目录和保护引用，`gws doctor` 会列出路径，`gc` 会跳过它。新任务不会自动导入这些修改。
 - `gws rm <id>` 检查交付记录和本地文件。批次确认后逐个清理。`--force` 会丢弃指定源的修改和未交付提交，仍受所有权与活动任务保护。
 - Git 拒绝更新且目标仍与写入前一致时，任务进入 `pending`。处理报错中的原因后，可执行 `gws apply --continue <job-id>` 重试或 `gws apply --abort <job-id>` 中止。
 - `recovery_required` 时，先用 `gws doctor` 查看任务和路径，再用 `gws apply --continue <job-id>` 核验。已完成的写入只补记结果。若核实目标仍为写入前状态，本次仅转回 `pending`，再次继续才会尝试写入。结果不明时保留现场，受影响分支暂停交付。
@@ -149,7 +188,7 @@ gws apply api --into a --dry-run --json
 | 现象 | 如何处理 |
 |---|---|
 | `gws new` 提示当前分支没有提交 | 若已有可用分支，执行 `git branch --all` 后用 `gws new --base REF` 指定基线。新仓库先审核要纳入的文件并创建首个提交。工作空间名称可以省略 |
-| 工作空间找不到或名称重复 | 用 `gws ls` 查看第一列的完整 ID。工作目录移动后，用 `git worktree list` 核对实际路径 |
+| 工作空间找不到或名称重复 | 用 `gws ls -v` 查看第一列的完整 ID。工作目录移动后，用 `git worktree list` 核对实际路径 |
 | 目标有本地修改或集成发生冲突 | 核对提示中的目标或集成目录，处理后按输出的任务 ID 继续。用 `gws doctor` 查找已有任务 |
 | 交付成功但清理失败 | 用 `gws status ID` 检查源空间，保留本地文件，避免重复交付 |
 
@@ -218,7 +257,7 @@ make check    # 运行以上全部检查
 ## 当前边界
 
 - 使用 Git 公共目录下的 `gws/` 和 `refs/gws/`。本版不自动迁移旧状态。请在新仓库或独立克隆中试用，避免与旧客户端混写。
-- 暂不提供快照、主动同步、自动运行项目测试和远程发布。浅克隆、稀疏检出、子模块、非标准过滤器等场景不属于已验证范围。逐文件校验会保守拒绝部分换行转换或过滤器。
+- 暂不提供快照、自动同步、自动运行项目测试和远程发布。浅克隆、稀疏检出、子模块、非标准过滤器等场景不属于已验证范围。逐文件校验会保守拒绝部分换行转换或过滤器。
 - Git hooks 可能有外部副作用，预演也会创建临时检出。锁只协调本工具。分支引用、工作树文件和索引无法组成跨进程事务。外部写入、进程退出及磁盘故障的全部恢复路径尚未验收。
 - `doctor` 和 `gc --dry-run` 目前提供基础诊断。清理范围限于可核实的资源。未确认批次会保留核对证据。设计中的完整 JSON 契约及全部验收用例仍在完善。
 

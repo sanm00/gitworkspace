@@ -2,6 +2,12 @@
 
 ## Unreleased
 
+- Added `open`, `st`, short flags, workspace-based recovery commands and optional Bash/Zsh integration.
+- Added local `sync` with isolated replay, conflict recovery and a saved pre-sync reference.
+- The compact workspace list shows original names and active jobs. Use `ls -v` for IDs and historical jobs.
+- Protected the current working directory and required an explicit finish target after a delivery to another branch.
+- Added commit subjects during review, interactive finish approval, untracked file previews and ignored-file cleanup hints.
+
 ## v1.0.0 — 2026-12-17
 
 Earlier clients use a different workflow and

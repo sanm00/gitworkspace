@@ -7,6 +7,7 @@ import (
 	"slices"
 	"strconv"
 	"strings"
+	"sync"
 )
 
 type Workspace struct {
@@ -20,6 +21,8 @@ type Workspace struct {
 	Detached    bool     `json:"detached"`
 	Base        string   `json:"base_ref"`
 	Start       string   `json:"base_commit"`
+	Initial     string   `json:"initial_commit,omitempty"`
+	SyncID      string   `json:"sync_id,omitempty"`
 	Default     *string  `json:"default_target"`
 	State       string   `json:"state"`
 	RemovalHead string   `json:"removal_head,omitempty"`
@@ -202,6 +205,9 @@ func (r *Repo) Resolve(key string) (*Workspace, error) {
 	return nil, problem("workspace_not_found", "no workspace matches %q", key)
 }
 func (r *Repo) head(w *Workspace, write bool) (string, error) {
+	if w.State == "syncing" {
+		return "", problem("sync_busy", "sync in progress for %s", w.ID)
+	}
 	if w.State != "ready" {
 		return "", problem("workspace_unverified", "%s is %s", w.ID, w.State)
 	}
@@ -262,31 +268,118 @@ func (r *Repo) Commit(message string, all bool) (Fields, error) {
 	w.Known = append(w.Known, after)
 	return Fields{"id": w.ID, "head": after}, r.saveSpace(w)
 }
+
+// List skips destination inspection for the compact view. Publishing always
+// rechecks branch ownership and files under the repository lock.
+func (r *Repo) List(full bool) []Fields {
+	rows := make([]Fields, len(r.Spaces))
+	current, _ := r.Resolve("")
+	var heads map[string]string
+	if !full {
+		heads = r.listHeads()
+	}
+	workers := make(chan struct{}, 6)
+	var wg sync.WaitGroup
+	for i, w := range r.Spaces {
+		workers <- struct{}{}
+		wg.Go(func() {
+			defer func() { <-workers }()
+			rows[i] = r.status(w, heads)
+			rows[i]["current"] = current == w
+		})
+	}
+	wg.Wait()
+	return rows
+}
+
 func (r *Repo) Status(w *Workspace) Fields {
+	return r.status(w, nil)
+}
+
+// A single read-only snapshot replaces repeated ownership scans. A missing
+// entry falls back to the usual checks for a specific diagnostic.
+func (r *Repo) listHeads() map[string]string {
+	out, err := r.cwd.git("worktree", "list", "--porcelain", "-z")
+	heads := map[string]string{}
+	if err != nil {
+		return heads
+	}
+	for block := range strings.SplitSeq(out, "\x00\x00") {
+		lines := splitZ(block)
+		if len(lines) < 3 {
+			continue
+		}
+		path, _ := strings.CutPrefix(lines[0], "worktree ")
+		head, _ := strings.CutPrefix(lines[1], "HEAD ")
+		if oidPattern.MatchString(head) {
+			heads[path+"\x00"+lines[2]] = head
+		}
+	}
+	return heads
+}
+
+func (r *Repo) status(w *Workspace, heads map[string]string) Fields {
+	full := heads == nil
 	d := Fields{"id": w.ID, "name": w.Name, "worktree_path": w.Path, "base_ref": w.Base, "base_commit": w.Start, "default_target": w.Default, "state": w.State}
+	if w.SyncID != "" {
+		d["sync_id"] = w.SyncID
+		d["integration_path"] = r.path("integrations", w.SyncID, "gen-1", "worktree")
+	}
 	var jobs []Fields
 	for _, j := range r.Jobs {
-		if j.includes(w.ID) {
+		if j.includes(w.ID) && (full || j.active()) {
 			jobs = append(jobs, r.report(j))
 		}
 	}
 	d["jobs"] = jobs
-	head, e := r.head(w, false)
-	if e != nil {
-		d["error"] = Failure(e).Message
-		return d
-	}
 	c := checkout(w.Path)
+	branch := "branch refs/heads/" + w.Branch
+	if w.Detached {
+		branch = "detached"
+	}
+	head := heads[w.Path+"\x00"+branch]
+	if head != "" {
+		// Never run status in a replacement directory or its parent checkout.
+		root, err := c.git("rev-parse", "--show-toplevel", "--absolute-git-dir")
+		op, opErr := operation(w.Admin)
+		if w.State != "ready" || err != nil || root != w.Path+"\n"+w.Admin || op != "" || opErr != nil {
+			head = ""
+		}
+	}
+	if head == "" {
+		var e error
+		head, e = r.head(w, false)
+		if e != nil {
+			d["error"] = Failure(e).Message
+			return d
+		}
+	}
 	d["head"] = head
-	if n, e := c.git("rev-list", "--count", w.Start+".."+head); e == nil {
+	if head == w.Start {
+		d["commits"] = "0"
+	} else if n, e := c.git("rev-list", "--count", w.Start+".."+head); e == nil {
 		d["commits"] = n
 	} else {
 		d["error"] = "cannot read the workspace history"
 	}
-	if s, e := c.git("status", "--porcelain", "-z"); e == nil {
+	if s, e := c.git("-c", "core.quotePath=false", "status", "--porcelain", "--untracked-files=normal"); e == nil {
 		d["dirty"] = s != ""
+		d["changes"] = 0
+		if s != "" {
+			lines := strings.Split(s, "\n")
+			d["changes"] = len(lines)
+			if full {
+				d["files"] = lines
+			}
+		}
 	} else {
 		d["error"] = Failure(e).Message
+	}
+	if !full {
+		return d
+	}
+	if files, err := c.git("ls-files", "--others", "--ignored", "--exclude-standard", "--directory", "-z"); err == nil && files != "" {
+		d["ignored_paths"] = splitZ(files)
 	}
 	if w.Default != nil {
 		t, e := r.target(*w.Default)
@@ -327,6 +420,26 @@ func (r *Repo) Inspect(key, cmd string, stat, staged, working bool, n int) (stri
 	}
 	return checkout(w.Path).git(append(args, "--")...)
 }
+func (r *Repo) Untracked(key string) ([]string, error) {
+	w, e := r.Resolve(key)
+	if e != nil {
+		return nil, e
+	}
+	s, e := checkout(w.Path).git("ls-files", "--others", "--exclude-standard", "-z")
+	return splitZ(s), e
+}
+
+// Subject lines are for display only. The full commit IDs bind the review.
+func (r *Repo) Subjects(changes []Change) map[string]string {
+	result := map[string]string{}
+	for _, change := range changes {
+		if s, err := r.cwd.git("show", "-s", "--format=%s", change.ID); err == nil {
+			result[change.ID] = s
+		}
+	}
+	return result
+}
+
 func (r *Repo) CheckedPath(w *Workspace) (string, error) {
 	return w.Path, checkout(w.Path).verifyRepo(r, w.Admin)
 }

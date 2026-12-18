@@ -23,19 +23,42 @@ func defaultTarget(row gw.Fields) string {
 	return "-"
 }
 
-func renderList(out io.Writer, rows []gw.Fields) {
+func renderList(out io.Writer, rows []gw.Fields, verbose bool) {
 	if len(rows) == 0 {
 		fmt.Fprintln(out, "No workspaces yet. Create one with gws new feature.")
 		return
 	}
 	table := tabwriter.NewWriter(out, 0, 4, 2, ' ', 0)
-	fmt.Fprintln(table, "ID\tBASE\tTARGET\tCOMMITS\tDIRTY\tJOBS")
+	names := map[string]int{}
+	for _, row := range rows {
+		names[row["name"].(string)]++
+	}
+	if verbose {
+		fmt.Fprint(table, "ID\t")
+	}
+	// Put free-form names last. tabwriter counts Han characters as one
+	// rune even when the terminal renders them in two cells.
+	fmt.Fprintln(table, "BASE\tTARGET\tCOMMITS\tCHANGES\tJOBS\t  NAME")
 	for _, row := range rows {
 		var jobs []string
 		for _, j := range row["jobs"].([]gw.Fields) {
 			jobs = append(jobs, fmt.Sprintf("%s:%s", j["job_id"], j["state"]))
 		}
-		fmt.Fprintf(table, "%v\t%v\t%s\t%s\t%s\t%s\n", row["id"], row["base_ref"], defaultTarget(row), value(row["commits"]), value(row["dirty"]), strings.Join(jobs, ", "))
+		name := row["name"].(string)
+		label := display(name)
+		if verbose {
+			fmt.Fprintf(table, "%v\t", row["id"])
+		} else if names[name] > 1 {
+			label += " (" + row["id"].(string) + ")"
+		}
+		marker := "  "
+		if row["current"] == true {
+			marker = "* "
+		}
+		if len(jobs) == 0 {
+			jobs = append(jobs, "-")
+		}
+		fmt.Fprintf(table, "%v\t%s\t%s\t%s\t%s\t%s%s\n", row["base_ref"], defaultTarget(row), value(row["commits"]), value(row["changes"]), strings.Join(jobs, ", "), marker, label)
 	}
 	table.Flush()
 	for _, row := range rows {
@@ -44,6 +67,10 @@ func renderList(out io.Writer, rows []gw.Fields) {
 }
 
 func renderIssues(out io.Writer, d gw.Fields) {
+	if d["sync_id"] != nil {
+		fmt.Fprintf(out, "Sync     %v\nNext     gws sync %v --continue or gws sync %v --abort\n", d["integration_path"], d["id"], d["id"])
+		return
+	}
 	if msg, ok := d["error"].(string); ok {
 		fmt.Fprintf(out, "Warning  %v: %s\nNext     Check git worktree list and the workspace path.\n", d["id"], sentence(msg))
 	}
@@ -53,9 +80,25 @@ func renderIssues(out io.Writer, d gw.Fields) {
 }
 
 func renderStatus(out io.Writer, d gw.Fields) {
+	fmt.Fprintf(out, "Name       %s\n", display(d["name"].(string)))
 	fmt.Fprintf(out, "Workspace  %v (%v)\nPath       %v\nBase       %v @ %v\nTarget     %s\n", d["id"], d["state"], d["worktree_path"], d["base_ref"], d["base_commit"], defaultTarget(d))
 	if d["head"] != nil {
 		fmt.Fprintf(out, "Head       %v\nCommits    %s\nDirty      %s\n", d["head"], value(d["commits"]), value(d["dirty"]))
+	}
+	if files, ok := d["files"].([]string); ok {
+		fmt.Fprintf(out, "Changes    %d\n", len(files))
+		for _, line := range files[:min(10, len(files))] {
+			fmt.Fprintf(out, "           %s\n", display(line))
+		}
+		if len(files) > 10 {
+			fmt.Fprintln(out, "           See git status --short for all changes.")
+		}
+	}
+	if paths, ok := d["ignored_paths"].([]string); ok {
+		fmt.Fprintf(out, "Cleanup    Blocked by ignored files (%d)\n", len(paths))
+		for _, p := range paths[:min(5, len(paths))] {
+			fmt.Fprintf(out, "           %s\n", display(p))
+		}
 	}
 	if target, ok := d["target"].(gw.Target); ok {
 		fmt.Fprintf(out, "Target tip %s\n", target.Head)
@@ -74,6 +117,13 @@ func renderStatus(out io.Writer, d gw.Fields) {
 
 func renderJob(out io.Writer, d gw.Fields) {
 	id := d["job_id"]
+	if d["kind"] == "sync" {
+		fmt.Fprintf(out, "Sync     %v  %v  (%v)\nPath     %v\n", id, d["workspace_ids"], d["state"], d["integration_path"])
+		if d["state"] == "synced" {
+			fmt.Fprintln(out, "Next     Check cleanup with gws gc --dry-run.")
+		}
+		return
+	}
 	fmt.Fprintf(out, "Job      %v  %v → %v  (%v)\n", id, d["workspace_ids"], d["target_branch"], d["state"])
 	switch d["state"] {
 	case "staged":
@@ -117,7 +167,9 @@ func renderDiagnostics(out io.Writer, o options, d gw.Fields) {
 		for _, w := range spaces {
 			if issue, ok := issues[w.ID]; ok {
 				fmt.Fprintf(out, "Warning  %s: %s\n", w.ID, sentence(issue))
-				if w.State == "removing" || w.State == "creating" {
+				if w.State == "syncing" {
+					fmt.Fprintf(out, "Next     Check gws status %s for the sync checkout.\n", w.ID)
+				} else if w.State == "removing" || w.State == "creating" {
 					fmt.Fprintf(out, "Next     Inspect git worktree list. To retry cleanup, run gws rm %s\n", w.ID)
 				} else {
 					fmt.Fprintln(out, "Next     Check git worktree list before modifying this workspace.")
