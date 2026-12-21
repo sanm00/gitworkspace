@@ -35,14 +35,23 @@ func (r *Repo) finish(p Plan, d Fields) (Fields, error) {
 	return d, nil
 }
 
-// A child process cannot move the caller out of a directory it deletes.
+// SDK callers can open a checkout other than the process working directory.
+// Protect both locations when removing worktrees.
 func (r *Repo) inside(path string) bool {
-	cwd, err := canonical(string(r.cwd))
-	if err != nil {
-		return true
+	for _, dir := range []string{string(r.cwd), "."} {
+		cwd, err := canonical(dir)
+		if err != nil {
+			return true
+		}
+		rel, err := filepath.Rel(path, cwd)
+		if err != nil || filepath.IsLocal(rel) {
+			return true
+		}
+		if dir == "." {
+			break
+		}
 	}
-	rel, err := filepath.Rel(path, cwd)
-	return err != nil || filepath.IsLocal(rel)
+	return false
 }
 
 func (r *Repo) Remove(w *Workspace, force bool, into string) error {

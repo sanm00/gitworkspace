@@ -266,3 +266,10 @@ func TestFinish(t *testing.T) {
 	_, err = c.Get(ctx, w.ID)
 	code(t, err, "workspace_not_found")
 }
+
+func TestProtectCallerDirectory(t *testing.T) {
+	c, _ := repo(t)
+	w := create(t, c, "current")
+	t.Chdir(w.Path)
+	code(t, c.Remove(t.Context(), w.ID, sdk.RemoveOptions{Force: true}), "workspace_busy")
+}
