@@ -9,11 +9,11 @@
 
 用 Git worktree 并行开发多个任务，再把选定的修改一次交付到一个本地分支。你可以让两个任务从同一提交出发，继续在原目录工作，最后用 `--stage` 在目标目录审核整批差异，自己决定何时提交。
 
-[**v1.2.0 下载**](https://github.com/sanm00/gitworkspace/releases/tag/v1.2.0) · 支持 macOS 和 Linux。
+[**v1.3.0 下载**](https://github.com/sanm00/gitworkspace/releases/tag/v1.3.0) · 支持 macOS 和 Linux。
 
 ## 安装
 
-需要 Go 1.25+ 和 Git。建议使用 Git 2.38+，并配置好本地提交身份。请在包含这份 README 的源码根目录构建。未安装 Make 时，可将下方的 `make build` 换成 `go build -trimpath -o bin/gws ./cmd/gws`。也可用 `go install github.com/sanm00/gitworkspace/cmd/gws@v1.2.0` 安装指定版本。
+需要 Go 1.25+ 和 Git。建议使用 Git 2.38+，并配置好本地提交身份。请在包含这份 README 的源码根目录构建。未安装 Make 时，可将下方的 `make build` 换成 `go build -trimpath -o bin/gws ./cmd/gws`。也可用 `go install github.com/sanm00/gitworkspace/cmd/gws@v1.3.0` 安装指定版本。
 
 ```sh
 make build
@@ -198,7 +198,7 @@ gws apply api --into a --dry-run --json
 
 ## Go SDK
 
-其他 Go 项目可以导入 `github.com/sanm00/gitworkspace/sdk`，直接管理工作空间、提交和批量交付。运行时需要 Git，无需安装 gws。v1.0.0 尚未包含 SDK，见[本地接入示例](docs/sdk.md)。
+其他 Go 项目可以导入 `github.com/sanm00/gitworkspace/sdk`，直接管理工作空间、提交和批量交付。运行时需要 Git，无需安装 gws。在调用方模块中执行 `go get github.com/sanm00/gitworkspace/sdk@v1.3.0`，详见[接入指南](https://github.com/sanm00/gitworkspace/blob/v1.3.0/docs/sdk.md)。
 
 ## 开发模式
 

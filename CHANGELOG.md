@@ -2,7 +2,10 @@
 
 ## Unreleased
 
+## v1.3.0 — 2026-12-21
+
 - Native Go SDK for workspace management, batch delivery and job recovery.
+- Cleanup protects both the SDK checkout and the calling process’s working directory.
 
 ## v1.2.0 — 2026-12-21
 

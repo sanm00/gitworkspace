@@ -9,11 +9,11 @@
 
 Develop tasks in separate Git worktrees, then deliver the selected work to one local branch. Start multiple tasks at the same commit while you keep working in your original checkout. Use `--stage` to review the combined diff and decide when to commit.
 
-[**Download v1.2.0 for macOS and Linux**](https://github.com/sanm00/gitworkspace/releases/tag/v1.2.0).
+[**Download v1.3.0 for macOS and Linux**](https://github.com/sanm00/gitworkspace/releases/tag/v1.3.0).
 
 ## Install from source
 
-Use Go 1.25+ and Git. We recommend Git 2.38+ and a configured Git identity. Build at the root of the checkout containing this README. If Make is unavailable, replace `make build` below with `go build -trimpath -o bin/gws ./cmd/gws`. You can also install this version with `go install github.com/sanm00/gitworkspace/cmd/gws@v1.2.0`.
+Use Go 1.25+ and Git. We recommend Git 2.38+ and a configured Git identity. Build at the root of the checkout containing this README. If Make is unavailable, replace `make build` below with `go build -trimpath -o bin/gws ./cmd/gws`. You can also install this version with `go install github.com/sanm00/gitworkspace/cmd/gws@v1.3.0`.
 
 ```sh
 make build
@@ -144,7 +144,7 @@ Use ordinary, full repositories. Sparse checkouts, submodules, filters and line-
 
 ## Go SDK
 
-Import `github.com/sanm00/gitworkspace/sdk` to manage workspaces and deliveries in process. Git is required on PATH. The SDK is not in v1.0.0. To try it locally, run `go mod edit -replace github.com/sanm00/gitworkspace=/path/to/gitworkspace` and `go get github.com/sanm00/gitworkspace/sdk` in your module. See the [examples](sdk/client_test.go).
+Import `github.com/sanm00/gitworkspace/sdk` to manage workspaces and deliveries in process. Git is required on PATH. Run `go get github.com/sanm00/gitworkspace/sdk@v1.3.0` in your module. See the [examples](https://github.com/sanm00/gitworkspace/blob/v1.3.0/sdk/client_test.go).
 
 ## Development and community
 
