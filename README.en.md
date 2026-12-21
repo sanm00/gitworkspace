@@ -142,6 +142,10 @@ State lives under the common Git directory in `gws/` and under `refs/gws/`. Work
 
 Use ordinary, full repositories. Sparse checkouts, submodules, filters and line-ending conversions can block verification. Snapshot creation, automatic synchronization and remote publishing are outside the current release scope.
 
+## Go SDK
+
+Import `github.com/sanm00/gitworkspace/sdk` to manage workspaces and deliveries in process. Git is required on PATH. The SDK is not in v1.0.0. To try it locally, run `go mod edit -replace github.com/sanm00/gitworkspace=/path/to/gitworkspace` and `go get github.com/sanm00/gitworkspace/sdk` in your module. See the [examples](sdk/client_test.go).
+
 ## Development and community
 
 Use `go run ./cmd/gws --help` for local edits and `make check` to run the checks, including the Python CLI tests. See the [test index](docs/testing.md), [Contributing](CONTRIBUTING.md), [Code of Conduct](CODE_OF_CONDUCT.md), [Security](SECURITY.md), [Release guide](docs/releasing.md) and the [design and acceptance criteria in Chinese](docs/design.zh.md).

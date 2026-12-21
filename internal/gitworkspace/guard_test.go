@@ -1,6 +1,8 @@
 package gitworkspace
 
 import (
+	"context"
+	"errors"
 	"os"
 	"path/filepath"
 	"reflect"
@@ -60,6 +62,11 @@ func TestLockDoesNotSteal(t *testing.T) {
 		t.Fatal(err)
 	}
 	defer lock.Close()
+	ctx, cancel := context.WithTimeout(t.Context(), 20*time.Millisecond)
+	defer cancel()
+	if _, err = lockContext(ctx, path, time.Second); !errors.Is(err, context.DeadlineExceeded) {
+		t.Fatalf("waiting for lock: %v", err)
+	}
 	if _, err = lockFile(path, time.Millisecond); err == nil {
 		t.Fatal("lock stolen")
 	}

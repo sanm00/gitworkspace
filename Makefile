@@ -15,10 +15,10 @@ e2e: build
 	python3 tests/workflow.py
 
 fmt:
-	gofmt -w cmd internal
+	gofmt -w cmd internal sdk
 
 lint:
-	@files="$$(gofmt -l cmd internal)" || exit 1; \
+	@files="$$(gofmt -l cmd internal sdk)" || exit 1; \
 	if [ -n "$$files" ]; then printf 'Run make fmt to format:\n%s\n' "$$files"; exit 1; fi
 	go vet ./...
 

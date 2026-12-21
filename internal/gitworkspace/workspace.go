@@ -234,10 +234,13 @@ func (r *Repo) head(w *Workspace, write bool) (string, error) {
 	return c.direct(w.Branch)
 }
 func (r *Repo) Commit(message string, all bool) (Fields, error) {
+	return r.CommitWorkspace("", message, all)
+}
+func (r *Repo) CommitWorkspace(key, message string, all bool) (Fields, error) {
 	if e := r.cwd.history(); e != nil {
 		return nil, e
 	}
-	w, e := r.Resolve("")
+	w, e := r.Resolve(key)
 	if e != nil {
 		return nil, e
 	}

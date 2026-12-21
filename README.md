@@ -196,6 +196,10 @@ gws apply api --into a --dry-run --json
 
 脚本使用 `--json` 时，按退出码和 `error.code` 判断结果，可向用户展示 `error.message` 与 `error.details.hint`。提示文本仅供阅读。
 
+## Go SDK
+
+其他 Go 项目可以导入 `github.com/sanm00/gitworkspace/sdk`，直接管理工作空间、提交和批量交付。运行时需要 Git，无需安装 gws。v1.0.0 尚未包含 SDK，见[本地接入示例](docs/sdk.md)。
+
 ## 开发模式
 
 需要 Go 1.25+、Git 和 Make。手动提交需要本地 Git 用户身份。端到端测试自行配置临时身份，需要 Python 3 和支持 `rebase --update-refs` 的 Git。竞态检测还需要 C 编译器。

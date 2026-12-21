@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- Native Go SDK for workspace management, batch delivery and job recovery.
+
 ## v1.2.0 — 2026-12-21
 
 - JSON v4 adds structured path, diff, log and version output, capability flags and file statistics.

@@ -223,7 +223,7 @@ func (r *Repo) report(j *Job) Fields {
 		d["integration_kept"] = true
 	}
 	if j.Admin != "" && (j.active() || j.Kept || j.State == "failed" && j.Snapshot != "") {
-		d["integration_path"] = r.integration(j)
+		d["integration_path"] = string(r.integration(j))
 	}
 	if j.Preview {
 		d["job_id"] = nil

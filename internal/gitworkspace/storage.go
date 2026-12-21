@@ -1,6 +1,7 @@
 package gitworkspace
 
 import (
+	"context"
 	"crypto/rand"
 	"encoding/hex"
 	"encoding/json"
@@ -34,10 +35,16 @@ type Repo struct {
 	RecordIssues map[string]string
 }
 
-func Open(path string) (*Repo, error)          { return openRepo(path, false) }
-func OpenForDoctor(path string) (*Repo, error) { return openRepo(path, true) }
+func Open(path string) (*Repo, error)          { return OpenContext(context.Background(), path) }
+func OpenForDoctor(path string) (*Repo, error) { return openRepo(context.Background(), path, true) }
 
-func openRepo(path string, diagnose bool) (*Repo, error) {
+// OpenContext limits the initial wait for the repository lock. A later
+// reacquisition during publication must complete even after cancellation.
+func OpenContext(ctx context.Context, path string) (*Repo, error) {
+	return openRepo(ctx, path, false)
+}
+
+func openRepo(ctx context.Context, path string, diagnose bool) (*Repo, error) {
 	cwd := checkout(path)
 	common, e := cwd.common()
 	if e != nil {
@@ -69,7 +76,7 @@ func openRepo(path string, diagnose bool) (*Repo, error) {
 			return nil, e
 		}
 	}
-	if e := r.acquire(); e != nil {
+	if e := r.acquire(ctx); e != nil {
 		return nil, e
 	}
 	if e := r.reload(); e != nil {
@@ -96,6 +103,9 @@ func ensureDir(path string) error {
 	return nil
 }
 func lockFile(path string, wait time.Duration) (*os.File, error) {
+	return lockContext(context.Background(), path, wait)
+}
+func lockContext(ctx context.Context, path string, wait time.Duration) (*os.File, error) {
 	f, e := os.OpenFile(path, os.O_CREATE|os.O_RDWR|syscall.O_NOFOLLOW, 0600)
 	if e != nil {
 		return nil, e
@@ -110,11 +120,16 @@ func lockFile(path string, wait time.Duration) (*os.File, error) {
 			f.Close()
 			return nil, problem("state_lock_timeout", "another gws operation holds the lock")
 		}
-		time.Sleep(25 * time.Millisecond)
+		select {
+		case <-ctx.Done():
+			f.Close()
+			return nil, ctx.Err()
+		case <-time.After(25 * time.Millisecond):
+		}
 	}
 }
-func (r *Repo) acquire() error {
-	f, e := lockFile(r.path("locks", "state.lock"), 10*time.Second)
+func (r *Repo) acquire(ctx context.Context) error {
+	f, e := lockContext(ctx, r.path("locks", "state.lock"), 10*time.Second)
 	r.lock = f
 	return e
 }

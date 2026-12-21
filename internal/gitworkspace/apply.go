@@ -1,6 +1,7 @@
 package gitworkspace
 
 import (
+	"context"
 	"errors"
 	"fmt"
 	"os"
@@ -118,7 +119,7 @@ func (r *Repo) execute(j *Job, t Target, q Request) (Fields, error) {
 		// The job lock protects its worktree while other jobs prepare independently.
 		r.Close()
 		err := r.integrate(j)
-		if e := r.acquire(); e != nil {
+		if e := r.acquire(context.Background()); e != nil {
 			return nil, e
 		}
 		if e := r.reload(); e != nil {
