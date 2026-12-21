@@ -14,6 +14,8 @@ import (
 	gw "github.com/sanm00/gitworkspace/internal/gitworkspace"
 )
 
+const schemaVersion = 4
+
 type options struct {
 	command string
 	help    bool
@@ -38,6 +40,10 @@ func parse(argv []string) (options, error) {
 			continue
 		}
 		if o.command == "" {
+			if arg == "--version" {
+				o.command = "version"
+				continue
+			}
 			if arg == "st" {
 				arg = "status"
 			}
@@ -121,7 +127,7 @@ func parse(argv []string) (options, error) {
 		if n > 1 || (o.has("--abort") && o.has("--continue")) || (o.has("--keep-integration") && !o.has("--abort")) {
 			return o, invalid("choose one sync action for one workspace")
 		}
-	case "ls", "commit", "doctor", "gc", "capabilities":
+	case "version", "ls", "commit", "doctor", "gc", "capabilities":
 		if n != 0 {
 			return o, invalid("gws " + o.command + " takes no positional arguments")
 		}
@@ -230,7 +236,11 @@ func (o options) execute(r *gw.Repo) (any, error) {
 		case "status":
 			return r.Status(w), nil
 		case "path":
-			return r.CheckedPath(w)
+			path, err := r.CheckedPath(w)
+			if o.has("--json") {
+				return gw.Fields{"id": w.ID, "worktree_path": path}, err
+			}
+			return path, err
 		}
 		return gw.Fields{"id": w.ID, "state": "removed"}, r.Remove(w, o.has("--force"), "")
 	case "sync":
@@ -239,8 +249,11 @@ func (o options) execute(r *gw.Repo) (any, error) {
 		return r.Commit(f["-m"], o.has("-a"))
 	case "diff", "log":
 		n, _ := strconv.Atoi(f["-n"])
+		if o.has("--json") {
+			return r.StructuredInspect(key, o.command, o.has("--stat"), o.has("--staged"), o.has("--uncommitted"), n)
+		}
 		out, err := r.Inspect(key, o.command, o.has("--stat"), o.has("--staged"), o.has("--uncommitted"), n)
-		if err == nil && o.command == "diff" && !o.has("--staged") && !o.has("--json") && (o.has("--stat") || terminal()) {
+		if err == nil && o.command == "diff" && !o.has("--staged") && (o.has("--stat") || terminal()) {
 			files, e := r.Untracked(key)
 			if e != nil {
 				return nil, e
@@ -275,10 +288,6 @@ func (o options) execute(r *gw.Repo) (any, error) {
 	}
 }
 func Run(argv []string) int {
-	if len(argv) > 0 && argv[0] == "--version" {
-		fmt.Println("gws", buildVersion())
-		return 0
-	}
 	if len(argv) == 4 && argv[0] == "_complete" {
 		for _, word := range complete(argv[1], argv[2], argv[3]) {
 			fmt.Println(word)
@@ -303,8 +312,15 @@ func Run(argv []string) int {
 		}
 	} else if err == nil && (o.command == "init" || o.command == "completion") {
 		data, err = shellScript(o.args[0], o.command == "init")
+	} else if err == nil && o.command == "version" {
+		if !o.has("--json") {
+			fmt.Println("gws", buildVersion())
+			return 0
+		}
+		data = gw.Fields{"version": buildVersion()}
 	} else if err == nil && o.command == "capabilities" {
-		data = gw.Fields{"schema_version": 3, "strategies": []string{"linear", "ff-only", "stage"}, "sync": true, "batch": true, "dry_run": true, "continue": true, "verify": true, "abort": true, "keep_integration": true}
+		data = gw.Fields{"schema_version": schemaVersion, "structured_path": true, "version_json": true, "structured_diff": true, "structured_log": true,
+			"strategies": []string{"linear", "ff-only", "stage"}, "sync": true, "batch": true, "dry_run": true, "continue": true, "verify": true, "abort": true, "keep_integration": true}
 	} else if err == nil {
 		for {
 			open := gw.Open
@@ -350,7 +366,7 @@ func Run(argv []string) int {
 		failure = describeError(o, err)
 	}
 	if o.has("--json") || err != nil && strings.Contains(" "+strings.Join(argv, " ")+" ", " --json ") {
-		if e := json.NewEncoder(os.Stdout).Encode(gw.Fields{"schema_version": 3, "command": o.command, "data": data, "error": failure}); e != nil {
+		if e := json.NewEncoder(os.Stdout).Encode(gw.Fields{"schema_version": schemaVersion, "command": o.command, "data": data, "error": failure}); e != nil {
 			return 1
 		}
 	} else if failure != nil {

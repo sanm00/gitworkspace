@@ -2,6 +2,10 @@
 
 ## Unreleased
 
+## v1.2.0 — 2026-12-21
+
+- JSON v4 adds structured path, diff, log and version output, capability flags and file statistics.
+
 ## v1.1.0 — 2026-12-18
 
 - Added `open`, `st`, short flags, workspace-based recovery commands and optional Bash/Zsh integration.

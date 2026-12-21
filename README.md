@@ -9,11 +9,11 @@
 
 用 Git worktree 并行开发多个任务，再把选定的修改一次交付到一个本地分支。你可以让两个任务从同一提交出发，继续在原目录工作，最后用 `--stage` 在目标目录审核整批差异，自己决定何时提交。
 
-[**v1.1.0 下载**](https://github.com/sanm00/gitworkspace/releases/tag/v1.1.0) · 支持 macOS 和 Linux。新旧版本的工作空间记录不兼容。首次试用建议使用独立克隆或下面的临时仓库。不要让两个版本同时管理同一个仓库。
+[**v1.2.0 下载**](https://github.com/sanm00/gitworkspace/releases/tag/v1.2.0) · 支持 macOS 和 Linux。
 
 ## 安装
 
-需要 Go 1.25+ 和 Git。建议使用 Git 2.38+，并配置好本地提交身份。请在包含这份 README 的源码根目录构建。未安装 Make 时，可将下方的 `make build` 换成 `go build -trimpath -o bin/gws ./cmd/gws`。也可用 `go install github.com/sanm00/gitworkspace/cmd/gws@v1.1.0` 安装指定版本。
+需要 Go 1.25+ 和 Git。建议使用 Git 2.38+，并配置好本地提交身份。请在包含这份 README 的源码根目录构建。未安装 Make 时，可将下方的 `make build` 换成 `go build -trimpath -o bin/gws ./cmd/gws`。也可用 `go install github.com/sanm00/gitworkspace/cmd/gws@v1.2.0` 安装指定版本。
 
 ```sh
 make build
@@ -171,6 +171,8 @@ BASE=$(git rev-parse --verify 'refs/heads/a^{commit}') &&
 - 遇到损坏或缺失的记录时，`doctor` 仍会展示可读记录和异常路径。先备份现场，再核对元数据。不要手动删除不明记录。用 `gws gc --dry-run` 查看清理候选，`gws gc` 会重新核验目录和文件，只清理可确认安全的资源。
 
 ### 自动化
+
+[JSON v4 接口说明](docs/json.zh.md)列出版本、路径、文件差异和提交记录的结构。使用 `gws diff --json` 读取文件列表，使用 `gws log --json` 读取提交数组。
 
 非交互调用加 `--json`，检查退出码以及 `data.state` 或 `error.code`。仅 `applied` 和 `already_applied` 表示已确认交付。接口仍在开发。
 

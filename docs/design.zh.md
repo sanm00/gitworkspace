@@ -762,13 +762,13 @@ Git 拒绝写入时，若目标分支、检出身份、索引及文件都仍然�
 
 ## 16. 错误码与 JSON 协议
 
-旧版使用协议 v2、状态格式 v1。开发版使用协议 v3、状态格式 v2，以下示例为目标契约，字段尚未全部稳定。协议和磁盘版本独立演进。客户端先调用 `gws capabilities --json`，按已声明的策略、批量应用及恢复能力选择命令。未知能力不能被当作支持。
+旧版使用协议 v2、状态格式 v1。开发版使用[协议 v4](json.zh.md)、状态格式 v2，以下示例为目标契约，字段尚未全部稳定。协议和磁盘版本独立演进。客户端先调用 `gws capabilities --json`，按已声明的策略、批量应用及恢复能力选择命令。未知能力不能被当作支持。
 
 ### 16.1 已确认发布
 
 ```json
 {
-  "schema_version": 3,
+  "schema_version": 4,
   "command": "apply",
   "data": {
     "job_id": "job-41",
@@ -795,7 +795,7 @@ Git 拒绝写入时，若目标分支、检出身份、索引及文件都仍然�
 
 ```json
 {
-  "schema_version": 3,
+  "schema_version": 4,
   "command": "apply",
   "data": null,
   "error": {
@@ -821,7 +821,7 @@ Git 拒绝写入时，若目标分支、检出身份、索引及文件都仍然�
 
 ```json
 {
-  "schema_version": 3,
+  "schema_version": 4,
   "command": "apply",
   "data": {
     "job_id": null,

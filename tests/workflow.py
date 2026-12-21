@@ -48,7 +48,7 @@ class Workflow(unittest.TestCase):
         p = self.cmd(CLI, *args, "--json", cwd=cwd)
         self.assertEqual(p.returncode, int(error is not None), (args, p.stdout, p.stderr))
         result = json.loads(p.stdout)
-        self.assertEqual(result["schema_version"], 3)
+        self.assertEqual(result["schema_version"], 4)
         if error:
             self.assertEqual(result["error"]["code"], error, result)
             return result["error"].get("details", {})
@@ -217,7 +217,7 @@ class Workflow(unittest.TestCase):
         self.assertEqual(self.git("rev-parse", "HEAD^", cwd=w), self.git("rev-parse", "HEAD"))
         self.assertEqual(before, self.snapshot())
         self.assertEqual((w/"base").read_text(), "target")
-        self.assertNotIn("advance", self.cli("log", "feat"))
+        self.assertNotIn("advance", [c["subject"] for c in self.cli("log", "feat")["commits"]])
         self.cli("finish", "feat")
         self.assertTrue((self.a/"work").exists())
 
@@ -891,6 +891,67 @@ exit 0
     def change(self, folder, name, content=b"change\n"):
         (folder / name).write_bytes(content)
         return self.cli("commit", "-a", "-m", name, cwd=folder)["head"]
+
+    def test_json_inspection_contract(self):
+        version = self.cli("--version", cwd=self.root)["version"]
+        self.assertEqual(self.cmd(CLI, "--version").stdout, f"gws {version}\n")
+        self.assertEqual(self.cmd(CLI, "--json", "--version").stdout,
+                         self.cmd(CLI, "--version", "--json").stdout)
+        caps = self.cli("capabilities", cwd=self.root)
+        for flag in ("structured_path", "structured_diff", "structured_log", "version_json"):
+            self.assertIs(caps[flag], True)
+        w = self.new("inspect")
+        for command, key in (("diff", "files"), ("log", "commits")):
+            self.assertEqual(self.cli(command, "inspect")[key], [])
+        first = self.change(w, "one")
+        second = self.change(w, "第二项")
+        self.assertEqual(self.cli("path", "inspect")["worktree_path"], str(w))
+        stats = self.cli("log", "inspect", "--stat")["commits"]
+        self.assertEqual([c["stats"][0]["path"] for c in stats], ["第二项", "one"])
+        log = self.cli("log", "inspect")
+        self.assertEqual([c["id"] for c in log["commits"]], [second, first])
+        self.assertEqual(log["commits"][0]["subject"], "第二项")
+        self.assertEqual(log["commits"][0]["author_name"], "Workflow")
+        self.assertEqual(self.cli("log", "-n", "1", cwd=w)["commits"],
+                         log["commits"][:1])
+        new = "目录 空格\t\n新"
+        self.git("mv", "base", new, cwd=w)
+        (w / "one").write_text("edit")
+        (w / "local.cfg").write_text("ignored")
+        (w / "new file").touch()
+        staged = self.cli("diff", "--staged", cwd=w)
+        self.assertEqual(staged["files"], [{"status": "R", "old_path": "base", "path": new}])
+        working = self.cli("diff", "--uncommitted", cwd=w)
+        self.assertEqual(working["files"], [{"status": "M", "path": "one"},
+                                            {"status": "?", "path": "new file"}])
+        diff = self.cli("diff", "inspect")
+        self.assertEqual((diff["base"], diff["head"]), (self.base, second))
+        self.assertCountEqual([f["path"] for f in diff["files"]],
+                              ["one", "第二项", new, "new file"])
+
+        self.assertIn("diff --git", self.cmd(CLI, "diff", cwd=w).stdout)
+        self.assertIn("第二项", self.cmd(CLI, "log", cwd=w).stdout)
+        (w / "binary").write_bytes(b"\x00data")
+        self.git("add", "binary", cwd=w)
+        stats = self.cli("diff", "--stat", "--staged", cwd=w)["stats"]
+        by_path = {f["path"]: f for f in stats}
+        self.assertIsNone(by_path["binary"]["added"])
+        self.assertEqual(by_path[new]["old_path"], "base")
+        self.assertEqual(by_path[new]["deleted"], 0)
+        self.cli("diff", "--staged", "--uncommitted", cwd=w, error="invalid_argument")
+
+    def test_json_empty_commit_and_rename(self):
+        w = self.new("history")
+        self.git("mv", "base", "renamed", cwd=w)
+        self.git("commit", "-qm", "rename", cwd=w)
+        self.git("commit", "--allow-empty", "--allow-empty-message", "-qm", "", cwd=w)
+        commits = self.cli("log", "--stat", cwd=w)["commits"]
+        self.assertEqual(len(commits), 2)
+        self.assertEqual(commits[0]["subject"], "")
+        self.assertEqual(commits[0]["stats"], [])
+        self.assertEqual(commits[1]["stats"][0]["old_path"], "base")
+        self.assertEqual(commits[1]["stats"][0]["path"], "renamed")
+        self.assertEqual(self.cli("diff", "--uncommitted", "--stat", cwd=w)["stats"], [])
 
     def snapshot(self):
         return (self.git("symbolic-ref", "HEAD"), self.git("rev-parse", "HEAD"),

@@ -72,7 +72,7 @@ var groups = []struct {
 				{"--staged", "", "Compare the index with HEAD"},
 				{"--uncommitted", "", "Compare working files with the index"},
 			},
-			examples: []string{"diff feature --stat", "diff --staged"},
+			examples: []string{"diff feature --stat", "diff --staged", "diff --json"},
 		},
 		{
 			name: "log", summary: "List commits since the workspace base",
@@ -81,7 +81,7 @@ var groups = []struct {
 				{"-n", "COUNT", "Limit the number of commits"},
 				{"--stat", "", "Show a file summary for each commit"},
 			},
-			examples: []string{"log feature -n 3"},
+			examples: []string{"log feature -n 3", "log --json"},
 		},
 		{
 			name: "commit", summary: "Commit staged changes in this workspace",
@@ -174,7 +174,7 @@ func helpText(name string) string {
 		b.WriteString(`
 Options
   -h, --help    Show help for gws or a command
-  --version     Print the gws version
+  --version     Print the gws version (supports --json)
   --json        Print machine-readable output
 
 Examples

@@ -9,11 +9,11 @@
 
 Develop tasks in separate Git worktrees, then deliver the selected work to one local branch. Start multiple tasks at the same commit while you keep working in your original checkout. Use `--stage` to review the combined diff and decide when to commit.
 
-[**Download v1.1.0 for macOS and Linux**](https://github.com/sanm00/gitworkspace/releases/tag/v1.1.0). This rewrite does not migrate earlier workspace records. Try it in a separate clone or the disposable repository below. Avoid mixing old and new clients in one repository.
+[**Download v1.2.0 for macOS and Linux**](https://github.com/sanm00/gitworkspace/releases/tag/v1.2.0).
 
 ## Install from source
 
-Use Go 1.25+ and Git. We recommend Git 2.38+ and a configured Git identity. Build at the root of the checkout containing this README. If Make is unavailable, replace `make build` below with `go build -trimpath -o bin/gws ./cmd/gws`. You can also install this version with `go install github.com/sanm00/gitworkspace/cmd/gws@v1.1.0`.
+Use Go 1.25+ and Git. We recommend Git 2.38+ and a configured Git identity. Build at the root of the checkout containing this README. If Make is unavailable, replace `make build` below with `go build -trimpath -o bin/gws ./cmd/gws`. You can also install this version with `go install github.com/sanm00/gitworkspace/cmd/gws@v1.2.0`.
 
 ```sh
 make build
@@ -132,7 +132,7 @@ Start from clean, committed workspaces. Match the exact case of the target branc
 
 ### Automation
 
-Use `gws capabilities --json` to check available features and `gws help apply` for syntax. Read the exit status and `data.state` or `error.code`. Only `applied` and `already_applied` confirm delivery. Show `error.message` and `error.details.hint` to users. The JSON v3 interface is under development.
+Use `gws capabilities --json` to check available features and `gws help apply` for syntax. Read the exit status and `data.state` or `error.code`. Only `applied` and `already_applied` confirm delivery. Show `error.message` and `error.details.hint` to users. JSON v4 returns objects for path, diff and log. Read `.data.worktree_path`, `.data.files` and `.data.commits` respectively. See the [JSON reference](docs/json.zh.md).
 
 A preview can return `review_required` for commits made outside gws. Review the target, commits and order before supplying the full `plan_digest` to `--accept-plan`. A revised job may require fresh approval. Never approve a digest automatically.
 
