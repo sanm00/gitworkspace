@@ -23,6 +23,16 @@ gws capabilities --json | jq -e '
 
 ## v4 返回字段
 
+### 安装 Skill
+
+先检查 `gws capabilities --json` 返回的 `data.skill_install` 是否为 `true`。早期 v4 客户端没有此字段。执行 `gws skill install DIR --json` 或 `gws skill install --dir DIR --json`，无需打开仓库。
+
+- `command` 为 `skill`，`data.name` 为 `git-workspace`，`data.path` 是安装后的 SKILL.md 绝对路径。
+- `data.state` 为 `installed`（首次安装）、`unchanged`（相同内容）或 `updated`（显式覆盖）。
+- 目录参数无效返回 `invalid_argument`。内容冲突返回 `skill_exists`，确认可以替换后加 `--force`。无法写入、子目录或目标文件为符号链接时返回 `skill_install_failed`。失败退出码为 1。
+
+### 工作空间查询和版本
+
 | 调用 | data 中的字段 |
 | --- | --- |
 | `--version --json` | `version` 为构建版本，顶层 `command` 为 `version` |

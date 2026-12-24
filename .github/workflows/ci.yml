@@ -62,6 +62,8 @@ jobs:
           done
           tar -xzf gws_v0.0.0-rc.1_linux_amd64.tar.gz gws
           test "$(./gws --version)" = "gws v0.0.0-rc.1"
+      - name: Install the release and its embedded skill offline
+        run: python3 tests/install.py dist/v0.0.0-rc.1
 
   draft:
     name: Create draft release

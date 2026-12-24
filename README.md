@@ -9,20 +9,80 @@
 
 用 Git worktree 并行开发多个任务，再把选定的修改一次交付到一个本地分支。你可以让两个任务从同一提交出发，继续在原目录工作，最后用 `--stage` 在目标目录审核整批差异，自己决定何时提交。
 
-[**v1.3.0 下载**](https://github.com/sanm00/gitworkspace/releases/tag/v1.3.0) · 支持 macOS 和 Linux。
+[**v1.4.0 下载**](https://github.com/sanm00/gitworkspace/releases/tag/v1.4.0) · 支持 macOS 和 Linux。
 
 ## 安装
 
-需要 Go 1.25+ 和 Git。建议使用 Git 2.38+，并配置好本地提交身份。请在包含这份 README 的源码根目录构建。未安装 Make 时，可将下方的 `make build` 换成 `go build -trimpath -o bin/gws ./cmd/gws`。也可用 `go install github.com/sanm00/gitworkspace/cmd/gws@v1.3.0` 安装指定版本。
+先任选一种方式安装 `gws`，再按需安装 Agent Skill。使用工作空间需要 Git，建议使用 Git 2.38+ 并配置提交身份。
+
+从 **v1.4.0** 起，gws 内置了 `git-workspace` Skill。
+
+### 使用 go install（推荐）
+
+已有 Go 1.25+ 时，直接安装或更新到最新正式版。
+
+```sh
+go install github.com/sanm00/gitworkspace/cmd/gws@latest
+```
+
+要试用主分支的最新代码，改用下面的命令。
+
+```sh
+go install github.com/sanm00/gitworkspace/cmd/gws@main
+```
+
+需要固定版本时，将 `@latest` 换成发布标签，如 `@v1.4.0`。Go 将程序安装到 `go env GOBIN` 指定的目录，未设置时默认为 `$(go env GOPATH)/bin`。请将该目录加入终端和 Agent 的 `PATH`。
+
+### 使用 curl 安装预编译版本
+
+适用于 macOS 和 Linux 的 amd64、arm64 平台，无需 Go。需要 curl、tar 和 sha256sum 或 shasum。
+
+```sh
+curl -fsSL https://raw.githubusercontent.com/sanm00/gitworkspace/main/install.sh | sh
+export PATH="$HOME/.local/bin:$PATH"
+```
+
+脚本从 GitHub Releases 下载最新正式版，核对 SHA-256 和版本后安装到 `~/.local/bin/gws`。可在管道右侧的 `sh` 前设置 `GWS_INSTALL_DIR`（安装目录）和 `GWS_VERSION`（完整发布标签）。脚本不修改 Shell 配置，上面的 `export` 只对当前终端生效。
+
+### 从本地源码安装
+
+在包含这份 README 的项目根目录使用 Go 1.25+ 安装当前代码。也可用 `make install` 安装到同一目录。
+
+```sh
+go install ./cmd/gws
+```
+
+只想在当前终端试用时，可构建到项目的 `bin/` 目录。没有 Make 时，用 `go build -trimpath -o bin/gws ./cmd/gws` 替代 `make build`。
 
 ```sh
 make build
 export PATH="$PWD/bin:$PATH"
+```
+
+### 验证安装
+
+```sh
+command -v gws
 gws --version
 gws --help
 ```
 
-上面的命令只为当前终端设置路径。要安装到 Go 的可执行文件目录，可用 `make install` 或 `go install ./cmd/gws`。用 `command -v gws` 确认当前使用的版本。若找不到命令，检查 `go env GOBIN` 和 `go env GOPATH`，默认目录为 `$(go env GOPATH)/bin`。
+### 用 gws 安装 Agent Skill（可选）
+
+先用 `gws capabilities --json` 确认 `data.skill_install` 为 `true`。将 Agent 的 **Skills 根目录** 作为参数传入，gws 会自动创建子目录并写入 `git-workspace/SKILL.md`。
+
+```sh
+gws skill install "$HOME/.agents/skills"
+```
+
+| 用途 | 命令 |
+|---|---|
+| 用 `--dir` 显式指定根目录 | `gws skill install --dir "$HOME/.agents/skills"` |
+| 安装到当前项目 | `gws skill install .agents/skills` |
+| 确认替换已有内容 | `gws skill install "$HOME/.agents/skills" --force` |
+| 获取 [JSON 安装结果](docs/json.zh.md) | `gws skill install "$HOME/.agents/skills" --json` |
+
+Skill 内置于 gws，安装时无需联网或进入 Git 仓库。升级 gws 后可重新运行安装命令。内容相同时不会重写，内容不同时默认保留已有文件。使用 `--force` 前请检查本地修改。安装或更新后，让 Agent 重新加载 Skills。
 
 ## 每天用的几个命令
 
@@ -198,7 +258,7 @@ gws apply api --into a --dry-run --json
 
 ## Go SDK
 
-其他 Go 项目可以导入 `github.com/sanm00/gitworkspace/sdk`，直接管理工作空间、提交和批量交付。运行时需要 Git，无需安装 gws。在调用方模块中执行 `go get github.com/sanm00/gitworkspace/sdk@v1.3.0`，详见[接入指南](https://github.com/sanm00/gitworkspace/blob/v1.3.0/docs/sdk.md)。
+其他 Go 项目可以导入 `github.com/sanm00/gitworkspace/sdk`，直接管理工作空间、提交和批量交付。运行时需要 Git，无需安装 gws。在调用方模块中执行 `go get github.com/sanm00/gitworkspace/sdk@v1.4.0`，详见[接入指南](https://github.com/sanm00/gitworkspace/blob/v1.4.0/docs/sdk.md)。
 
 ## 开发模式
 

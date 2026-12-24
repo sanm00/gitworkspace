@@ -112,6 +112,12 @@ func complete(cmd, prev, position string) []string {
 	if cmd == "init" || cmd == "completion" {
 		return []string{"bash", "zsh"}
 	}
+	if cmd == "skill" {
+		if position == "2" {
+			return []string{"install"}
+		}
+		return nil
+	}
 	r, err := gw.OpenForDoctor(".")
 	if err != nil {
 		return nil

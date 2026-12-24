@@ -2,6 +2,11 @@
 
 ## Unreleased
 
+## v1.4.0 — 2026-12-24
+
+- Added a macOS and Linux release installer with SHA-256 verification.
+- Added `gws skill install DIR` to install the bundled git-workspace skill offline, with JSON output and opt-in replacement via `--force`.
+
 ## v1.3.0 — 2026-12-21
 
 - Native Go SDK for workspace management, batch delivery and job recovery.

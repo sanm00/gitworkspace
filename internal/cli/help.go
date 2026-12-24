@@ -130,6 +130,18 @@ var groups = []struct {
 		{name: "verify", summary: "Check a staged delivery", usage: []string{"verify [ID]"}, examples: []string{"verify login"}},
 		{name: "abort", summary: "Stop a job and preserve staged files", usage: []string{"abort [ID] [--keep-integration]"}, flags: []flagSpec{{"--keep-integration", "", "Keep the integration worktree"}}, examples: []string{"abort login"}},
 	}},
+	{"Agent skills", []commandSpec{
+		{
+			name: "skill", summary: "Install the bundled git-workspace skill",
+			usage: []string{"skill install DIR [--force]", "skill install --dir DIR [--force]"},
+			flags: []flagSpec{
+				{"--dir", "DIR", "Agent's skills directory"},
+				{"--force", "", "Replace a different SKILL.md"},
+			},
+			note:     "Writes DIR/git-workspace/SKILL.md.\nWorks offline and outside a Git checkout.",
+			examples: []string{`skill install "$HOME/.agents/skills"`, "skill install .agents/skills --json"},
+		},
+	}},
 	{"Shell", []commandSpec{
 		{name: "init", summary: "Print shell navigation and completion", usage: []string{"init bash|zsh"}, note: "Load after shell completion setup.\nUse cd - to return without finishing.", examples: []string{"init zsh"}},
 		{name: "completion", summary: "Print completion functions only", usage: []string{"completion bash|zsh"}, examples: []string{"completion bash"}},

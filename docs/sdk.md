@@ -7,7 +7,7 @@
 从 v1.3.0 起提供 Go SDK。在调用方的 Go 模块目录中执行以下命令。如果之前通过本地 `replace` 试用过源码，请先执行 `go mod edit -dropreplace github.com/sanm00/gitworkspace`。
 
 ```sh
-go get github.com/sanm00/gitworkspace/sdk@v1.3.0
+go get github.com/sanm00/gitworkspace/sdk@v1.4.0
 ```
 
 将下面代码保存为 `main.go`，运行 `go run . /path/to/repo`。选择一个已有提交且检出本地分支的测试仓库。示例创建独立工作空间并打印路径，保留工作空间供后续编辑。

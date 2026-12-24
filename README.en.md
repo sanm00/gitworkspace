@@ -2,27 +2,87 @@
 
 [![CI](https://github.com/sanm00/gitworkspace/actions/workflows/ci.yml/badge.svg?branch=main)](https://github.com/sanm00/gitworkspace/actions/workflows/ci.yml)
 [![Go 1.25+](https://img.shields.io/badge/Go-1.25%2B-00ADD8?logo=go&logoColor=white)](go.mod)
-[![macOS and Linux](https://img.shields.io/badge/platform-macOS%20%7C%20Linux-555)](#install-from-source)
+[![macOS and Linux](https://img.shields.io/badge/platform-macOS%20%7C%20Linux-555)](#installation)
 [![MIT License](https://img.shields.io/badge/license-MIT-green)](LICENSE)
 
 [简体中文](README.md) · **English** · [Workflow guide (中文)](docs/usage.zh.md) · [Documentation](docs/README.md) · [Contributing](CONTRIBUTING.md) · [Changelog](CHANGELOG.md)
 
 Develop tasks in separate Git worktrees, then deliver the selected work to one local branch. Start multiple tasks at the same commit while you keep working in your original checkout. Use `--stage` to review the combined diff and decide when to commit.
 
-[**Download v1.3.0 for macOS and Linux**](https://github.com/sanm00/gitworkspace/releases/tag/v1.3.0).
+[**Download v1.4.0 for macOS and Linux**](https://github.com/sanm00/gitworkspace/releases/tag/v1.4.0).
 
-## Install from source
+## Installation
 
-Use Go 1.25+ and Git. We recommend Git 2.38+ and a configured Git identity. Build at the root of the checkout containing this README. If Make is unavailable, replace `make build` below with `go build -trimpath -o bin/gws ./cmd/gws`. You can also install this version with `go install github.com/sanm00/gitworkspace/cmd/gws@v1.3.0`.
+Choose one way to install `gws`, then optionally install the agent skill. Workspaces require Git. We recommend Git 2.38+ and a configured Git identity.
+
+**v1.4.0** and later include the `git-workspace` skill.
+
+### Use go install (recommended)
+
+With Go 1.25+, install or update to the latest stable release.
+
+```sh
+go install github.com/sanm00/gitworkspace/cmd/gws@latest
+```
+
+To try the latest code on the main branch, use this command instead.
+
+```sh
+go install github.com/sanm00/gitworkspace/cmd/gws@main
+```
+
+To pin a release, replace `@latest` with a tag such as `@v1.4.0`. Go installs the binary in the directory printed by `go env GOBIN`, defaulting to `$(go env GOPATH)/bin` when unset. Add that directory to the `PATH` used by your shell and agent.
+
+### Install a prebuilt binary with curl
+
+Available for macOS and Linux on amd64 and arm64. This method requires curl, tar and either sha256sum or shasum. Go is optional.
+
+```sh
+curl -fsSL https://raw.githubusercontent.com/sanm00/gitworkspace/main/install.sh | sh
+export PATH="$HOME/.local/bin:$PATH"
+```
+
+The installer downloads the latest stable release from GitHub Releases, checks the SHA-256 and binary version, then installs to `~/.local/bin/gws`. Set `GWS_INSTALL_DIR` (binary directory) or `GWS_VERSION` (full release tag) before `sh` on the right side of the pipe to override the defaults. The installer leaves shell configuration unchanged. The `export` above applies only to the current shell.
+
+### Install from source
+
+Use Go 1.25+ at the root of the checkout containing this README. You can also run `make install` to install to the same directory.
+
+```sh
+go install ./cmd/gws
+```
+
+To try the local build in the current shell, build into the project's `bin/` directory. If Make is unavailable, replace `make build` with `go build -trimpath -o bin/gws ./cmd/gws`.
 
 ```sh
 make build
 export PATH="$PWD/bin:$PATH"
+```
+
+### Verify the installation
+
+```sh
+command -v gws
 gws --version
 gws --help
 ```
 
-This sets the path for the current shell. To install the checkout into your Go binary directory, run `make install` or `go install ./cmd/gws`. Check which binary you are running with `command -v gws`. If needed, add the directory printed by `go env GOBIN` to your path. When GOBIN is unset, use `$(go env GOPATH)/bin`.
+### Install the agent skill with gws (optional)
+
+Run `gws capabilities --json` and check that `data.skill_install` is `true`. Pass the agent's **skills root directory**. gws creates the subdirectory and writes `git-workspace/SKILL.md`.
+
+```sh
+gws skill install "$HOME/.agents/skills"
+```
+
+| Use case | Command |
+|---|---|
+| Specify the root with `--dir` | `gws skill install --dir "$HOME/.agents/skills"` |
+| Install in the current project | `gws skill install .agents/skills` |
+| Replace an existing file after review | `gws skill install "$HOME/.agents/skills" --force` |
+| Get [JSON installation results](docs/json.zh.md) | `gws skill install "$HOME/.agents/skills" --json` |
+
+The binary includes the skill, so installation works offline and outside a Git checkout. Rerun the command after upgrading gws. Identical files are left untouched. Review local edits before using `--force` to replace a different file. Reload skills in your agent after installing or updating.
 
 ## Daily shortcuts
 
@@ -144,7 +204,7 @@ Use ordinary, full repositories. Sparse checkouts, submodules, filters and line-
 
 ## Go SDK
 
-Import `github.com/sanm00/gitworkspace/sdk` to manage workspaces and deliveries in process. Git is required on PATH. Run `go get github.com/sanm00/gitworkspace/sdk@v1.3.0` in your module. See the [examples](https://github.com/sanm00/gitworkspace/blob/v1.3.0/sdk/client_test.go).
+Import `github.com/sanm00/gitworkspace/sdk` to manage workspaces and deliveries in process. Git is required on PATH. Run `go get github.com/sanm00/gitworkspace/sdk@v1.4.0` in your module. See the [examples](https://github.com/sanm00/gitworkspace/blob/v1.4.0/sdk/client_test.go).
 
 ## Development and community
 

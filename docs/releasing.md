@@ -18,11 +18,14 @@
 go mod tidy -diff
 make check
 make dist VERSION=v0.0.0-rc.1
+python3 tests/install.py dist/v0.0.0-rc.1
 ```
 
 The packaging script cross-compiles with CGO disabled. Each directory under
 `dist/` contains four archives for macOS (`darwin`) and Linux on `amd64` and
 `arm64`, plus a checksum manifest. The version comes from the supplied tag.
+The installer tests substitute local release files for curl downloads, run the
+native binary outside the checkout and compare its installed skill with the source.
 
 ```sh
 (

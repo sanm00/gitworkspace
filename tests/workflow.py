@@ -892,6 +892,50 @@ exit 0
         (folder / name).write_bytes(content)
         return self.cli("commit", "-a", "-m", name, cwd=folder)["head"]
 
+    def test_skill_install_outside_repository(self):
+        self.assertTrue(self.cli("capabilities", cwd=self.root)["skill_install"])
+        # A distributed binary needs neither Git nor the source checkout.
+        self.env["PATH"] = ""
+        directory = self.root / "我的 skills"
+        skill = directory / "git-workspace" / "SKILL.md"
+        expected = (ROOT / "skills/git-workspace/SKILL.md").read_bytes()
+        p = self.cmd(CLI, "skill", "install", directory.name, cwd=self.root)
+        self.assertEqual(p.returncode, 0, p.stderr)
+        self.assertIn(str(skill), p.stdout)
+        self.assertEqual(skill.read_bytes(), expected)
+        original = skill.stat().st_ino
+        args = ("skill", "install", "--dir", str(directory))
+        self.assertEqual(self.cli(*args, cwd=self.root), {
+            "state": "unchanged", "name": "git-workspace", "path": str(skill)})
+        self.assertEqual(skill.stat().st_ino, original)
+        other = skill.parent / "notes"
+        other.write_text("keep")
+        skill.write_text("custom")
+        d = self.cli(*args, error="skill_exists", cwd=self.root)
+        self.assertIn("--force", d["hint"])
+        self.assertEqual(skill.read_text(), "custom")
+        self.assertEqual(self.cli(*args, "--force", cwd=self.root)["state"], "updated")
+        self.assertEqual(skill.read_bytes(), expected)
+        self.assertEqual(other.read_text(), "keep")
+        self.assertFalse((self.a / ".git/gws").exists())
+
+    def test_skill_install_invalid_destinations(self):
+        for args in [(), ("install",), ("install", ""), ("install", "a", "b"),
+                     ("install", "a", "--dir", "b"), ("remove", "a")]:
+            self.cli("skill", *args, error="invalid_argument", cwd=self.root)
+        dest = self.root / "skills"
+        dest.mkdir()
+        linked = dest / "git-workspace"
+        linked.symlink_to(self.a, target_is_directory=True)
+        args = ("skill", "install", str(dest), "--force")
+        self.cli(*args, error="skill_install_failed", cwd=self.root)
+        self.assertFalse((self.a / "SKILL.md").exists())
+        linked.unlink()
+        linked.mkdir()
+        (linked / "SKILL.md").symlink_to(self.a / "base")
+        self.cli(*args, error="skill_install_failed", cwd=self.root)
+        self.assertEqual((self.a / "base").read_text(), "original\n")
+
     def test_json_inspection_contract(self):
         version = self.cli("--version", cwd=self.root)["version"]
         self.assertEqual(self.cmd(CLI, "--version").stdout, f"gws {version}\n")

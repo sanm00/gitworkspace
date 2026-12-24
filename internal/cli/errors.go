@@ -144,6 +144,10 @@ func nextStep(o options, e *gw.Error) string {
 		return "Inspect the integration directory. To close the job and keep its files, run gws apply --abort " + job + " --keep-integration."
 	}
 	switch e.Code {
+	case "skill_exists":
+		return "Review the existing file. Use gws skill install DIR --force to replace it."
+	case "skill_install_failed":
+		return "Check the skills directory, permissions and symbolic links, then retry."
 	case "git_failed":
 		if job != "" && d["state"] == "pending" {
 			return "Inspect Git permissions, locks and hooks. Retry with gws apply --continue " + job + " or cancel with gws apply --abort " + job + "."

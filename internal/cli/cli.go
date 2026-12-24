@@ -8,10 +8,12 @@ import (
 	"io"
 	"os"
 	"os/exec"
+	"path/filepath"
 	"strconv"
 	"strings"
 
 	gw "github.com/sanm00/gitworkspace/internal/gitworkspace"
+	"github.com/sanm00/gitworkspace/skills"
 )
 
 const schemaVersion = 4
@@ -102,6 +104,18 @@ func parse(argv []string) (options, error) {
 	switch o.command {
 	case "":
 		return o, invalid("missing command")
+	case "skill":
+		if n == 0 || o.args[0] != "install" {
+			return o, invalid("use gws skill install DIR")
+		}
+		if n == 2 && !o.has("--dir") {
+			o.flags["--dir"] = o.args[1]
+		} else if n != 1 || !o.has("--dir") {
+			return o, invalid("specify one skills directory")
+		}
+		if strings.TrimSpace(o.flags["--dir"]) == "" {
+			return o, invalid("specify a non-empty skills directory")
+		}
 	case "apply":
 		count := 0
 		for _, k := range []string{"--continue", "--abort", "--verify"} {
@@ -318,8 +332,10 @@ func Run(argv []string) int {
 			return 0
 		}
 		data = gw.Fields{"version": buildVersion()}
+	} else if err == nil && o.command == "skill" {
+		data, err = installSkill(o.flags["--dir"], o.has("--force"))
 	} else if err == nil && o.command == "capabilities" {
-		data = gw.Fields{"schema_version": schemaVersion, "structured_path": true, "version_json": true, "structured_diff": true, "structured_log": true,
+		data = gw.Fields{"schema_version": schemaVersion, "skill_install": true, "structured_path": true, "version_json": true, "structured_diff": true, "structured_log": true,
 			"strategies": []string{"linear", "ff-only", "stage"}, "sync": true, "batch": true, "dry_run": true, "continue": true, "verify": true, "abort": true, "keep_integration": true}
 	} else if err == nil {
 		for {
@@ -379,6 +395,23 @@ func Run(argv []string) int {
 	}
 	return 0
 }
+func installSkill(dir string, force bool) (gw.Fields, error) {
+	dir, err := filepath.Abs(dir)
+	if err != nil {
+		return nil, err
+	}
+	path := filepath.Join(dir, skills.Name, "SKILL.md")
+	state, err := skills.Install(dir, force)
+	if err != nil {
+		code := "skill_install_failed"
+		if errors.Is(err, skills.ErrConflict) {
+			code = "skill_exists"
+		}
+		return nil, &gw.Error{Code: code, Message: err.Error(), Details: gw.Fields{"path": path}}
+	}
+	return gw.Fields{"name": skills.Name, "path": path, "state": state}, nil
+}
+
 func render(o options, data any) {
 	if d, ok := data.(gw.Fields); ok && renderPlan(os.Stdout, d) {
 		return
@@ -405,6 +438,8 @@ func render(o options, data any) {
 		renderList(os.Stdout, d, o.has("--verbose"))
 	case gw.Fields:
 		switch o.command {
+		case "skill":
+			fmt.Printf("Skill %v  %s\n", d["state"], display(d["path"].(string)))
 		case "sync":
 			fmt.Printf("%v  %v\n", d["id"], d["state"])
 			for _, k := range []string{"head", "recovery_ref", "integration_path", "warning"} {
